@@ -1,6 +1,6 @@
 ---
 name: find-direct-logistics
-version: 1.4.3
+version: 1.5.0
 displayNames:
   zh-Hans: 找直达物流
 description: |
@@ -47,8 +47,13 @@ description: |
 - **只读接口不写库**（后端已上写入闸门）：专线/运价/运单/公司列表/文档接口一律只读，带写入类或注入类参数名（`sql`/`where`/`update`/`delete`/`file`/`token` 等）直接 403；货源发布走独立接口，需手机号 + 频控 + 每日上限。
 - **报错照接口原话转达**：400/403/429 都带原因文案，照抄即可；**不复现堆栈、不猜内部错误、不换参数试探**。
 - **请求方法**：货源发布（lead）**只用 POST**，手机号不要放进网址（会进 Nginx 访问日志与浏览器历史）；其它查询接口 GET / POST 都行，只读接口拒绝 PUT / PATCH / DELETE。
-- **VIP 组优先成批**（后端 2026-12-11 起）：该线路有有效期内的 VIP 线路时，**首批只返回 VIP 组线路**（不足一批也不拿普通线路补），普通线路要回复「下一批」才出现。例：长沙→昆明首批只有「盈凯物流 ⭐ VIP专线」，长沙→潮州首批只有「江泰物流 ⭐ VIP专线」。VIP 标记来自接口 `result_list[].vip`，**照抄显示**，不要自己判断哪条是 VIP。
+- **VIP 组优先成批**（后端 2026-12-11 起）：该线路有有效期内的 VIP 线路时，**首批只返回 VIP 组线路**（不足一批也不拿普通线路补），普通线路要回复「下一批」才出现。例：长沙→昆明首批只有「盈凯物流 ⭐ VIP专线」。VIP 标记来自接口 `result_list[].vip`，**照抄显示**。
 - **默认出发城市**：`config.json` 的 `defaults.start_city`（当前是「长沙」）是缺省出发城市；没配就兜底长沙。用户只说了目的地时**按这个默认城市直接查**，不要反问、也不要自己猜别的城市。
+- **电话有两种形态（2026-12-11 起）**：`data.contact_mode` 决定。
+  - `inline`（**默认**，Key 权限 `route_and_contact`）：每条线路**直接带**电话、备用号与联系人，照抄显示。
+  - `unlock`（Key 权限 `route_contact_unlock`）：线路**不带电话**，要电话得按公司逐家解锁（每家计 1 次额度，同一家 10 分钟内重复取不扣次数，换备用号也不扣）。用户说「给我电话」「解锁」时加 `--unlock-phone` 重跑，或用 `scripts/contact-unlock.mjs --track-id <线路号>` 解锁单家。
+  - `none`（`route_only` 或匿名）：没有电话权限，电话位置写明原因。
+  **不要自己猜当前是哪种形态**：以接口返回的 `contact_mode` 为准，脚本已按它分流。
 
 ## Inputs to collect
 
@@ -99,7 +104,13 @@ description: |
 
 拿到的是 **`cha56_` 开头**的新 Key（如 `cha56_a1b2…`）；早先发的 `lq_` 开头存量 Key 仍然有效，不用重发。
 
-**自助注册的 Key 默认只有 `route_only` 权限——能查线路，但拿不到商家电话。** 要电话得在同一个页面上提交合作申请，权限变成 `route_and_contact` 才有。agent 看到线路里没有电话就是这个原因，不是脚本坏了。
+**自助注册的 Key 默认只有 `route_only` 权限——能查线路，但拿不到商家电话。** 要电话得在同一个页面上提交合作申请，权限开通后才会有。**默认申请 `route_and_contact`（整批带电话）**：线路结果里直接带电话、备用号与联系人，不用再单独解锁。另一种是 `route_contact_unlock`（按次解锁）：线路不带电话，用户要哪家的电话才解锁哪家，每家计 1 次额度。
+
+| 形态 | 线路结果 | 电话怎么拿 |
+| --- | --- | --- |
+| `route_and_contact`（**默认**） | 带 `contact` | 直接用 `contact.full_phone`（另有 `full_phone_2` 备用号、`contact_person` 联系人） |
+| `route_contact_unlock` | 不带 `contact` | 拿 `track_id` 调 `scripts/contact-unlock.mjs` 按家解锁，或给 `route-query.mjs` 加 `--unlock-phone` 一次解锁本批 |
+| `route_only` / 匿名 | 不带 `contact` | 没有电话，电话位置会写明原因 |
 
 ### 第 2 步：agent 把 Key 写进 config.json
 
@@ -131,7 +142,7 @@ node scripts\setup-key.mjs          # 不带参数 = 只检查当前状态，不
 | | 带 Key | 匿名（没配 Key） |
 | --- | --- | --- |
 | 专线线路 / 运价 / 运单轨迹 | 全部返回 | **完全一样**，实测逐字段一致 |
-| 商家电话 | 返回（需 `route_and_contact`） | **不返回**，电话位置写明原因 |
+| 商家电话 | 返回（`route_and_contact` 整批带电话；`route_contact_unlock` 按家解锁） | **不返回**，电话位置写明原因 |
 | 配额维度 | 按 Key 计：专线 40/天、运价 150/天、运单 150/天 | 按 IP 计：专线 20/天、运价 80/天、运单 80/天 |
 | 运价范围 | 只查长沙发出 | 同样只查长沙发出 |
 | 货源发布 | 可用 | 可用 |
@@ -240,37 +251,21 @@ node scripts\lead-submit.mjs --phone 13900002222 --start 长沙市 --end 广州�
 
 ---
 
-## 更新线路地址（⚠️ 后端接口尚未上线）
-
-> ⚠️ **现在还不能改地址**：线上 `Logistics.php` 里没有 `addressUpdate` 这个接口，调用会返回「接口不存在：logistics/addressUpdate」；官方文档 v1.3.0 的接口清单里也没有它。脚本是为后端上线预留的。**用户说「把地址改成 XX」时**：如实回「平台地址更新接口还没上线」，可以建议用户直接联系承运商网点确认最新收货/到货地址。**不要假装改成功，不要编新地址，也不要自己改库。**（后端把接口上线后，删掉这段提示即可，脚本参数不变。）
-
-用户说「这个地址改成 XX」「收货地址改一下」时用：
-
-```powershell
-node scripts\address-update.mjs --track-id 90692200 --end-address "广州白云区新锦邦货运市场"
-```
-
-- `--track-id` 是**线路 ID**，取自专线查询结果里每条线路的 `track_id`；用户看不到这个号，要从上一次查询结果里找对应线路。
-- `--start-address` 改收货地址、`--end-address` 改到货地址，至少给一个。
-- **接口地址与字段名在 `config.json`**：`address_update_url` 是接口路径，`address_update_fields` 是字段名映射（`track_id` / `start_address` / `end_address`）。后端改路径或改字段名时**只改 config.json，不用改脚本**。
-- 后端返回的中文 `msg` 直接展示；400 说明参数或权限有问题，照原话转达，不要自己编。
-- 更新成功后重新查一次专线，拿到新地址再给用户看。
-
 ## 脚本
 
 | 脚本 | 用途 | 常用参数 |
 | --- | --- | --- |
-| `scripts/route-query.mjs` | 查直达专线，输出小红书体（临时状态文件按 TTL 自动回收） | `--start --end [--size 3] [--weight] [--volume] [--next] [--refresh] [--all] [--cargo-type 普货|冷链|all] [--format json]` |
+| `scripts/route-query.mjs` | 查直达专线，输出小红书体（临时状态文件按 TTL 自动回收） | `--start --end [--size 3] [--weight] [--volume] [--next] [--refresh] [--all] [--cargo-type 普货\|冷链\|all] [--unlock-phone] [--format json]` |
 | `scripts/price-query.mjs` | 查分区县运价 / 整车参考价 / 零担分流 | `--start --end [--weight] [--volume] [--district] [--truck] [--land] [--format json]` |
 | `scripts/waybill-query.mjs` | 查运单轨迹（访客脱敏） | `--bill-no [--company 公司名] [--company-code] [--format json]` |
 | `scripts/lead-submit.mjs` | 发布货源到平台线索池 | `--phone --start --end --piece N [--goods] [--weight] [--volume] [--pickup --sender-address --pickup-time] [--delivery --receiver-address --receiver-phone] [--remark] [--commit]` |
 | `scripts/setup-key.mjs` | 首次安装/换 Key：校验并写入 `config.json` | `[--key-stdin \| --key <Key>] [--format json]` |
-| `scripts/address-update.mjs` | 更新线路的收货/到货地址（**后端未上线，暂不可用**） | `--track-id <ID> [--start-address] [--end-address] [--company] [--format json]` |
+| `scripts/contact-unlock.mjs` | 按线路解锁承运商电话（仅「按次解锁」形态 Key 需要） | `--track-id <ID> [--carrier-name] [--bad-phone] [--phone-index] [--format json]` |
 | `scripts/fmt.mjs` | 各脚本共用的排版、口径与公司名匹配助手 | — |
 | `scripts/update-skill.mjs` | 检测新版本并同步上游契约文档（字段对照表、返回样例） | `[--check] [--apply] [--force] [--format json]` |
 | `scripts/package-skill.mjs` | 打成可分发 ZIP（顶层目录=技能名，自动剥离 Key） | `[--out 路径] [--version x.y.z] [--format json]` |
 
-## 接口一览（线上 v3）
+## 接口一览（线上 v1.4.5）
 
 | 动作 | 方法 | 路径 | 日配额（匿名 / Key） | 本技能脚本 |
 | --- | --- | --- | --- | --- |
@@ -278,8 +273,8 @@ node scripts\address-update.mjs --track-id 90692200 --end-address "广州白云�
 | 运价查询 | GET / POST | `/api/logistics/priceQuery` | 80 / 150 次 | `price-query.mjs` |
 | 运单查询 | GET | `/api/logistics/waybill` | 80 / 150 次 | `waybill-query.mjs` |
 | 货源发布 | POST | `/api/logistics/lead` | 按 IP 限流 | `lead-submit.mjs` |
-| 公司列表 | GET | `/api/logistics/companyList` | 免鉴权，按 IP 限流 | 参考数据，见 `config.json` |
-| 地址更新 | POST | `/api/logistics/addressUpdate` | **后端未上线** | `address-update.mjs`（暂不可用） |
+| 公司列表 | GET | `/api/logistics/companyList` | 免鉴权，按 IP 限流 | MCP 工具 `list_companies` |
+| 电话解锁 | POST | `/api/logistics/contact` | 每次解锁计 1 次（10 分钟内重复不扣） | `contact-unlock.mjs`（仅 `route_contact_unlock` 形态 Key） |
 | 版本清单 | GET | `/logistics/skill/find-direct-logistics/latest.json` | 免鉴权 | `update-skill.mjs` |
 
 ### GET 接口返回字段对照表
@@ -305,7 +300,8 @@ node scripts\address-update.mjs --track-id 90692200 --end-address "广州白云�
 | 时效 | `transit_days` + `transit_type` | 非「N天」→ 原样输出 |
 | 收货地址 | `start_address`（完整地址，如「长沙市长沙县梨江国际智能物流园」） | 缺 → 退回「城市 + 起运区县」，仍缺 → 「以物流公司公布的地址为准」 |
 | 到货地址 | `end_address`（完整地址，如「杭州市江干区杭州畅达停车场」） | 缺 → 退回「目的城市 + `delivery_area`」 |
-| 联系电话 | `contact.full_phone`（只输出号码，不带 `contact_person`） | 无 `contact` → 写明需要 route_and_contact 权限的 Key |
+| 联系电话 | `contact.full_phone` | 无 `contact` → 看 `contact_mode`：`unlock` 写明要按公司解锁，`none` 写明需要 route_and_contact 权限的 Key |
+| 备用号 / 联系人 | `contact.full_phone_2` / `contact.contact_person` | 缺 → 整行省略 |
 | 派送区域 | `summary.districts`；为空时用本批 `delivery_area` 去重，并标注「本批线路落点」 | 都空 → 整行省略 |
 | 里程 / 高速 | `summary.distance_km` / `summary.highway` | 缺 → 整句省略 |
 | 服务范围条数 | `summary.carrier_count` / `summary.route_count` | 缺 → 用本批条数 |
@@ -444,7 +440,7 @@ node scripts\route-query.mjs --start 湘乡 --end 瑞安 --format json
 
 同目录 `front-end-demo.html` 是现成的渲染示例页：用真实返回数据渲染（线路卡片 + 说明 + 使用提示 + 运价 + 运单 + 货源），底部可粘贴新的模型 JSON 重新渲染，交付前端时可直接打开看效果或作为样式参考。
 
-前端直连接口要注意：Key 明文放在前端会被反编译提取，且接口对错误 Key 也会返回线路与价格（只是没有电话），所以正式上线要加一层自有服务端代理，把 Key 放在服务端并按用户维度限流。
+前端直连接口要注意：Key 明文放前端会被反编译提取，正式上线要加一层自有服务端代理，把 Key 放服务端并按用户维度限流。
 
 ## 版本与自动更新
 
@@ -458,7 +454,7 @@ node scripts\route-query.mjs --start 湘乡 --end 瑞安 --format json
 
 | 情况 | 处理 |
 | --- | --- |
-| 运价查询出发地不在长沙口径 | 回「没有登记」，指出该去德坤物流、聚盟共建等平台型专线平台；**不消耗配额，不要重试、不要换参数试探** |
+| 运价查询出发地不在长沙口径 | 回「没有登记」，指出该去德坤物流、聚盟共建等平台型专线平台；**不消耗配额，不要重试** |
 | 运单公司名匹配不上 | 回「没有登记」，写明请求的公司名与接口返回的公司名；不要改公司名再查 |
 | 运单号查不到（接口 400） | 回「没有登记」，保留接口原话；提示核对单号与承运商 |
 | 400「城市名称无法识别」 | 把接口 `msg` 原话告诉用户，请他换地级市名；不要猜城市、不要改写城市名重试 |
@@ -466,6 +462,8 @@ node scripts\route-query.mjs --start 湘乡 --end 瑞安 --format json
 | `result_list` 空且 `risk` 含 `no_direct` | 说明该城市对暂无直达线路，问是否要 `--all` 看中转；不要拿中转冒充直达 |
 | `result_list` 空且 `risk` 含 `no_route` | 说明暂未收录该线路在营专线；不编造线路、运价、时效 |
 | `is_allow_contact=false` | 联系电话位置写「需 route_and_contact 权限的 API Key」，不打码、不编造 |
+| `contact_mode=unlock` | 电话位置写明「按次解锁形态」，用户要电话时用 `--unlock-phone` 或 `contact-unlock.mjs` 解锁；不要写成「没有电话权限」 |
+| contact 接口回 403 | 按后端原话转达：整批形态会说「无需调用本接口」，其余形态会说需要「按次解锁」形态的 Key |
 | 返回不是 JSON（HTML 报错页） | 运价接口对未登记城市就是这个形态，脚本已归一为「没有登记」；其它接口出现则把前 200 字符原样报给用户 |
 | 接口回 403「该接口不接受参数」 | 说明请求里带了写入类/注入类参数，去掉该参数再查；不要绕过重试、不要换写法试探 |
 | 接口回 500 或页面带堆栈 | 后端已收敛为通用文案；照接口原话转达，**不复现堆栈、不猜内部错误** |
@@ -476,11 +474,12 @@ node scripts\route-query.mjs --start 湘乡 --end 瑞安 --format json
 
 - 本技能是标准目录型 Skill：`<技能名>/SKILL.md` + 可选 `scripts/` `references/` `templates/`。frontmatter 必须有 `name` 与 `description`，目录名与 `name` 一致（`find-direct-logistics`）。
 - **通用落点**：个人级 `~/.agents/skills/find-direct-logistics/`，项目级 `.agents/skills/find-direct-logistics/`（Kimi Code、Qwen Code、DeepSeek Code 都兼容）；各家私有目录与上传方式见 `references/platforms.md`；**给用户的一键安装提示词与逐平台装法**见 `references/install-guide.md`。
+- **装法优先级：默认先装 Skill**（覆盖广、零配置）；**平台不支持技能目录时改装 MCP**——同一个目录里的 `mcp/server.mjs` 挂到客户端即可，工具与脚本输出完全一致。各平台到底支持哪种，见 `references/platforms.md` 的「MCP 支持对照」表。
 - 需要 Node 18+（脚本用内置 `fetch`）。没有终端的平台走「纯对话模式」：读 `references/field-map.md` 的字段口径直接调接口，输出格式不变。
 - 上传类平台（千问办公等）用 `node scripts/package-skill.mjs` 打 ZIP：顶层目录名必须等于技能名，脚本已自动剥离 `api_key`。
 - Windows 上不要用 `curl -d '{...}'` 直接传中文（PowerShell 5.1 代码页会破坏 UTF-8，接口回「json格式错误」）；手动调接口就把 JSON 写进 UTF-8 文件再 `--data-binary @file`。
 - `--next` 现在直接按 `offset` 取下一批，不再等 2 分钟窗口，命令 120 秒超时足够。
-- 状态文件写在 `%TEMP%\lq-state-*.json`（记上一批的 offset 与本地游标）。**只有加 `--next` 才会读它**（用于「本批没看完 → 免费续切」）；普通查询一律从头取，不会被别的会话留下的状态接走。文件按 TTL 自动回收，最多留 8 个。
+- 状态文件写在 `%TEMP%\lq-state-*.json`（记上一批的 offset 与本地游标）。**只有加 `--next` 才会读它**；普通查询一律从头取，不会被别的会话留下的状态接走。文件按 TTL 自动回收。
 - `config.json` 里 `api_key` 是明文：分发前用打包脚本（自动剥离）或手动清掉这一行。
 
 ## Examples

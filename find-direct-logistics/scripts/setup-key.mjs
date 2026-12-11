@@ -128,12 +128,23 @@ if (!keyToCheck) {
     model.valid = true;
     model.permission = String(d.permission || '');
     model.quota_today = d.quota_today || null;
-    const hasContact = model.permission === 'route_and_contact';
+    // 权限三态（后端 1.4.5）：
+    //   route_and_contact    —— 整批带电话（默认形态，线路结果里直接有电话）
+    //   route_contact_unlock —— 按次解锁（线路不带电话，按公司调 contact 接口解锁）
+    //   route_only / 其它    —— 无电话权限
+    const perm = model.permission;
+    const hasContact = perm === 'route_and_contact';
+    const unlockMode = perm === 'route_contact_unlock';
+    const permText = hasContact
+      ? '（整批带电话，线路结果里直接有电话）'
+      : (unlockMode
+        ? '（按次解锁：线路不带电话，可按公司逐家解锁，每家计 1 次额度）'
+        : '（无商家电话权限）');
     lines.push(hasInput ? '✅ Key 校验通过' : '📋 只检查，不改动（要写入就加 --key-stdin 或 --key）');
     if (!prefixOk) lines.push('　⚠️ 前缀不是 cha56_ / lq_，后端居然认了，但建议重新抄一次');
     lines.push('　🔑 当前 Key：' + model.masked_key
       + (/^cha56_/.test(keyToCheck) ? '（新发 Key）' : (/^lq_/.test(keyToCheck) ? '（存量 lq_ Key，仍有效）' : '')));
-    lines.push('　🛡️ 权限：' + model.permission + (hasContact ? '（含商家电话）' : '（无商家电话）'));
+    lines.push('　🛡️ 权限：' + model.permission + permText);
     if (model.quota_today) {
       const q = model.quota_today;
       lines.push('　📊 今日用量：专线 ' + q.routeQuery.used + '/' + q.routeQuery.limit
@@ -141,10 +152,16 @@ if (!keyToCheck) {
         + ' ｜ 运单 ' + q.waybill.used + '/' + q.waybill.limit);
       lines.push('　🔄 配额重置：' + (q.routeQuery.reset_at || '每日 0 点'));
     }
-    if (!hasContact) {
+    if (unlockMode) {
+      model.hints = [
+        '当前是「按次解锁」形态：查线路不带电话，用户要电话时用 scripts\\contact-unlock.mjs --track-id <线路号> 按家解锁（每家计 1 次额度，同一家 10 分钟内重复取不扣次数）。',
+        '想改成整批带电话，在 ' + REGISTER_URL + ' 提交合作申请，权限改成 route_and_contact。',
+      ];
+    } else if (!hasContact) {
       model.hints = [
         '自助注册的 Key 默认 route_only：能查线路，但没有商家电话。',
-        '要商家电话，在 ' + REGISTER_URL + ' 提交合作申请，权限变成 route_and_contact。',
+        '要商家电话，在 ' + REGISTER_URL + ' 提交合作申请，权限变成 route_and_contact（整批带电话，默认形态）。',
+        '也可以要 route_contact_unlock（按次解锁）：线路不带电话，用户要哪家的电话才解锁哪家。',
       ];
     } else {
       model.hints = ['权限齐全，专线结果里的电话可以直接给用户。'];
@@ -185,8 +202,10 @@ lines.push('📌 下一步');
 const nextSteps = [];
 if (!model.valid) {
   nextSteps.push('先按上面的提示去 ' + REGISTER_URL + ' 生成 Key，再把 Key 发给助手。');
+} else if (model.permission === 'route_contact_unlock') {
+  nextSteps.push('现在就能查线路；用户要电话时按公司单独解锁（每家计 1 次额度）。');
 } else if (model.permission !== 'route_and_contact') {
-  nextSteps.push('现在就能查线路；要商家电话得提合作申请。');
+  nextSteps.push('现在就能查线路；要商家电话得提合作申请（默认开通整批带电话 route_and_contact）。');
 } else {
   nextSteps.push('直接说「查长沙到广州的专线」就能用。');
 }

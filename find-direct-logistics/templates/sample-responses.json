@@ -1,9 +1,76 @@
 {
   "_about": {
-    "version": "1.1.0",
-    "updated_at": "2026-12-11",
+    "version": "1.2.0",
+    "updated_at": "2026-12-12",
     "note": "以下均为线上真实返回（个人信息已脱敏，金额与线路取自 2026-12-11 实测）。字段含义见 references/field-map.md。",
     "shell": "{code, msg, time, data}，HTTP 状态码恒等于 code"
+  },
+
+  "contact_unlock_ok": {
+    "code": 200,
+    "msg": "ok",
+    "time": 1797000000,
+    "data": {
+      "carrier_name": "盈凯物流",
+      "contact_person": "唐经理",
+      "full_phone": "18670026582",
+      "full_phone_2": "0731-86398951",
+      "phone_index": 0,
+      "feedback_recorded": 0,
+      "route": "长沙市→昆明市",
+      "charged": 1,
+      "repeat": 0,
+      "window_seconds": 600
+    }
+  },
+
+  "contact_unlock_repeat_10min": {
+    "code": 200,
+    "msg": "ok（窗口内重复获取，不扣次数）",
+    "time": 1797000300,
+    "data": {
+      "carrier_name": "盈凯物流",
+      "contact_person": "唐经理",
+      "full_phone": "18670026582",
+      "full_phone_2": "0731-86398951",
+      "phone_index": 0,
+      "route": "",
+      "charged": 0,
+      "repeat": 1,
+      "window_seconds": 600
+    }
+  },
+
+  "contact_unlock_bad_phone_feedback": {
+    "code": 200,
+    "msg": "ok（已记录号码不通并返回备用号，不扣次数）",
+    "time": 1797000600,
+    "data": {
+      "carrier_name": "盈凯物流",
+      "contact_person": "唐经理",
+      "full_phone": "0731-86398951",
+      "full_phone_2": "",
+      "phone_index": 1,
+      "feedback_recorded": 1,
+      "route": "",
+      "charged": 0,
+      "repeat": 0,
+      "window_seconds": 600
+    }
+  },
+
+  "contact_unlock_wrong_key_form": {
+    "code": 403,
+    "msg": "该 Key 为「整批返回电话」形态（route_and_contact），线路查询已带电话，无需调用本接口",
+    "time": 1797000900,
+    "data": {}
+  },
+
+  "contact_unlock_no_more_phone": {
+    "code": 404,
+    "msg": "已无更多备用号码",
+    "time": 1797001200,
+    "data": {}
   },
 
   "health": {
@@ -17,6 +84,73 @@
       "quota_table": true,
       "limits": { "routeQuery": { "anonymous_per_day": 20, "key_per_day": 40 } },
       "actions": ["routeQuery", "priceQuery", "waybill", "companyList", "lead", "keyApply", "keyInfo", "devApply", "devOrder", "devUpload", "devStatus"]
+    }
+  },
+
+  "routeQuery_and_contact_inline": {
+    "code": 200,
+    "msg": "success",
+    "time": 1797000000,
+    "data": {
+      "query_key": "长沙市-昆明市",
+      "contact_mode": "inline",
+      "is_allow_contact": true,
+      "entitlement": "ok",
+      "cargo_type": "普货",
+      "result_list": [
+        {
+          "track_id": 90692200,
+          "route_name": "长沙→昆明专线",
+          "carrier_name": "盈凯物流",
+          "transit_type": "直达",
+          "transit_days": "3天",
+          "price_ref": { "heavy_price": "380", "heavy_unit": "元/吨", "light_price": "100", "light_unit": "元/方", "truck_price": "根据货物重量体积异形情况报价" },
+          "support_goods": ["普货"],
+          "cargo_type": "普货",
+          "vip": true,
+          "start_address": "长沙市长沙县成功路10号保家物流园",
+          "end_address": "昆明市呈贡区呈运大道隆发物流园",
+          "delivery_area": "呈贡区",
+          "contact": {
+            "contact_person": "唐经理",
+            "full_phone": "18670026582",
+            "full_phone_2": "0731-86398951"
+          }
+        }
+      ],
+      "page": { "offset": 0, "size": 5, "total": 18, "has_more": true, "window_seconds": 120, "charged": 1, "vip_count": 1, "batch_count": 1 },
+      "summary": { "carrier_count": 18, "route_count": 18, "direct_count": 18, "vip_count": 1 },
+      "risk": [],
+      "quota": { "scope": "key", "limit": 40, "used": 12, "remaining": 28, "day": "2026-12-12", "reset_at": "2026-12-13 00:00:00", "action": "routeQuery" }
+    }
+  },
+
+  "routeQuery_unlock_form_no_phone": {
+    "code": 200,
+    "msg": "success",
+    "time": 1797000000,
+    "data": {
+      "query_key": "长沙市-昆明市",
+      "contact_mode": "unlock",
+      "is_allow_contact": false,
+      "entitlement": "route_only",
+      "cargo_type": "普货",
+      "result_list": [
+        {
+          "track_id": 90692200,
+          "route_name": "长沙→昆明专线",
+          "carrier_name": "盈凯物流",
+          "transit_type": "直达",
+          "transit_days": "3天",
+          "cargo_type": "普货",
+          "vip": true,
+          "start_address": "长沙市长沙县成功路10号保家物流园",
+          "end_address": "昆明市呈贡区呈运大道隆发物流园"
+        }
+      ],
+      "page": { "offset": 0, "size": 5, "total": 18, "has_more": true, "window_seconds": 120, "charged": 1, "vip_count": 1, "batch_count": 1 },
+      "summary": { "carrier_count": 18, "route_count": 18, "direct_count": 18, "vip_count": 1 },
+      "risk": []
     }
   },
 

@@ -23,6 +23,8 @@
 
 ## 安装
 
+**默认装技能（Skill）；平台不支持技能目录时，改挂 MCP**——两种方式用的是同一份文件，功能一致。
+
 三种方式装出来的是**同一份目录**，按你的网络环境挑一个就行：
 
 ### 方式 A：下载 ZIP（**国内最稳，默认推荐**）
@@ -36,6 +38,8 @@
 
 > 要求：Node 18+（脚本用内置 `fetch`，无第三方依赖）。不能跑命令的平台走「纯对话模式」，见 `references/platforms.md`。
 
+> **装不了技能的目录？** 用方式 C 挂 MCP——同一个目录里的 `mcp/server.mjs`，不用重新下载，只是多挂一个进程。
+
 ### 方式 B：skills CLI
 
 ```bash
@@ -44,9 +48,9 @@ npx skills add yanfon2023/find-direct-logistics --skill find-direct-logistics
 
 一条命令搞定，还能跟着版本更新；需要能访问 GitHub 与 npm，国内可能偏慢。
 
-### 方式 C：挂成通用 MCP（可选，不用重装）
+### 方式 C：挂成通用 MCP（装不了技能时的兜底，不用重装）
 
-见下方「MCP」一节——装好之后把同一个目录里的 `mcp/server.mjs` 挂到 MCP 客户端即可，**不是另一种安装，是多挂一层进程**。
+见下方「MCP」一节——装好之后把同一个目录里的 `mcp/server.mjs` 挂到 MCP 客户端即可，**不是另一种安装，是多挂一层进程**。平台不认目录型 Skill（Cursor / Trae / Cherry Studio / VS Code / Zed / opencode 等）时走这条路。
 
 ### 哪个平台支持哪种接入
 
@@ -65,6 +69,8 @@ npx skills add yanfon2023/find-direct-logistics --skill find-direct-logistics
 申请 Key：<https://www.cha56.cc/logistics/>（开发者账户）。
 
 **没 Key 也能用**（按 IP 计数）：专线 20 次/天、运价与运单各 80 次/天，只是拿不到商家联系电话。
+
+**商家电话有两种形态**：默认 `route_and_contact`（整批带电话，线路结果里直接带电话、备用号与联系人）；`route_contact_unlock`（按次解锁，线路不带电话，用 `scripts/contact-unlock.mjs --track-id <线路号>` 按家解锁，每家计 1 次额度，同一家 10 分钟内重复取免费）。自助注册发的是 `route_only`（没有电话），要电话需在注册页提交合作申请。
 
 ## 试跑
 
@@ -97,7 +103,7 @@ node mcp/server.mjs
 }
 ```
 
-工具：`query_routes`（专线）/ `query_price`（运价）/ `query_waybill`（运单）/ `publish_lead`（货源发布，默认预演）/ `get_key_quota`（配额）。输出与技能脚本完全一致。详见 `find-direct-logistics/mcp/mcp.md`。
+工具：`query_routes`（专线）/ `query_price`（运价）/ `query_waybill`（运单）/ `publish_lead`（货源发布，默认预演）/ `list_companies`（承运商清单）/ `unlock_contact`（按线路解锁电话，仅「按次解锁」形态 Key 需要）/ `get_key_quota`（配额）。输出与技能脚本完全一致。详见 `find-direct-logistics/mcp/mcp.md`。
 
 ## 目录结构
 

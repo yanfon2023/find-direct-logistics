@@ -1,4 +1,4 @@
-# 字段对照表（v1.1.0 · 2026-12-11）
+# 字段对照表（v1.2.0 · 2026-12-12）
 
 > 全部接口统一壳：`{code, msg, time, data}`，**HTTP 状态码恒等于 `code`**。
 > 下表「英文键」就是 JSON 里的真实键名，可直接映射到数据库字段或前端表单。
@@ -18,6 +18,25 @@
 | `X-Quota-Used` | 已用次数 | header | int |
 | `X-Quota-Remaining` | 剩余次数 | header | int |
 | `X-Quota-Reset` | 重置时间 | header | `YYYY-MM-DD 00:00:00` |
+
+## 0.5 Key 形态与电话策略
+
+| 形态（`api_keys.permission`） | routeQuery 线路 | 电话怎么拿 | 计费 |
+| --- | --- | --- | --- |
+| 匿名（无 Key） | ✅ | ❌ 永远不返回 | 按 IP：专线 20 次/天 |
+| `route_only` | ✅ | ❌ 也没有 `contact` 键 | 按 Key：专线 40 次/天 |
+| **`route_and_contact`（默认）** | ✅ | ✅ 每条线路直接带 `contact` | 同 routeQuery，不额外扣 |
+| `route_contact_unlock` | ✅（不带电话） | 拿 `track_id` 调 `contact` 按家解锁 | 每次解锁 1 次；10 分钟内重复免费；换号免费 |
+
+**`contact_mode` 与 `result_list[].contact` 的对应**（前端按 `contact_mode` 分流）：
+
+| `contact_mode` | `is_allow_contact` | `result_list[].contact` |
+| --- | --- | --- |
+| `inline` | true | 存在：`{contact_person, full_phone, full_phone_2}` |
+| `unlock` | false | **键不存在**（不是 null） |
+| `none` | false | **键不存在**（不是 null） |
+
+判断要用字段是否存在，不要读 `contact` 的空值。
 
 ## 0. 安全与只读边界
 
@@ -57,6 +76,7 @@
 | `city_resolved.start` / `.end` | 城市解析结果 | object | `input` 原始输入、`level`=city/county、`city_id`、`city_name`、`parent_city_id`、`parent_city_name`、`folded_from`（区折市时的原区名）、`fallback_used` |
 | `city_resolved.fallback_chain` | 回退链 | array | 记录 R1 直查 → R2 起点省会/终点父市 的命中层级，空数组=一次命中 |
 | `is_allow_contact` | 是否可给电话 | bool | 仅 `route_and_contact` Key 为 true |
+| `contact_mode` | 电话形态 | string | `inline`=整批带电话(route_and_contact) / `unlock`=线路不带电话、按公司解锁(route_contact_unlock) / `none`=无电话权限 |
 | `result_list` | 线路列表 | array | 每条=一条在营线路（`track` 一行） |
 | `page` | 翻页信息 | object | `offset`/`size`/`total`/`has_more`/`window_seconds`/`next_at`/`charged`（另 `vip_count` 本线路 VIP 线路条数、`batch_count` 本批实际条数） |
 | `summary` | 汇总 | object | 见 1.4 |
@@ -79,6 +99,7 @@
 | `support_goods` | 可运货物 | array | 默认 `["普货"]`，按货物类型追加 |
 | `cargo_type` | 货物类型 | string | `普货` / `冷链`（按承运商 `company.type_id` 判定，不靠地址关键词猜） |
 | `vip` | VIP 标记 | bool | 有效期内 VIP 线路（`track.vip_status=1` 且 `vip_end_time` 未过期）= true；VIP 组线路优先成批展示 |
+| `contact` | 联系人与电话 | object | **仅 `route_and_contact`** 返回：`contact_person` + `full_phone`（主号）+ `full_phone_2`（备用号，无则空串）；`route_contact_unlock` 不返回此键 |
 | `pickup` | 提货方式 | string | 如「可协商」 |
 | `delivery` | 送货方式 | string | 如「可协商」 |
 | `delivery_area` | 末端落点区县 | string | 该线路送达的区县，如「白云区」 |
@@ -103,6 +124,36 @@
 | `distance_km` | 里程 | number | 无数据时为 null，**不得编造** |
 | `highway` | 高速 | string | 无数据时为空串 |
 | `service_content` | 服务内容 | array | 整车/零担/大件运输/搬运装卸/仓储配送 |
+
+## 1.5 电话解锁 `contact`（GET/POST）
+
+按公司解锁承运商电话——**仅 `route_contact_unlock` 形态的 Key 可调**；匿名 / `route_only` → 403；`route_and_contact`（整批形态）→ 403「无需调用本接口」。
+
+### 1.5.1 请求字段
+
+| 英文键 | 中文 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `track_id` | 线路号 | int | 是 | routeQuery `result_list[].track_id` 对外线路号 |
+| `carrier_name` | 公司名 | string | 否 | 与线路登记公司名不符 → 400 |
+| `bad_phone` | 不通号码 | string | 否 | 号码反馈：回传不通的号码，落库并返回下一个备用号（**不扣次数**） |
+| `phone_index` | 号码下标 | int | 否 | 0 起下标，传 1 表示主号不通要第 2 个号；与 `bad_phone` 二选一 |
+
+### 1.5.2 返回字段
+
+| 英文键 | 中文 | 类型 | 说明 |
+| --- | --- | --- | --- |
+| `carrier_name` | 承运公司名 | string | 线路登记名 |
+| `contact_person` | 联系人 | string | — |
+| `full_phone` | 当前号码 | string | 号码反馈时为备用号 |
+| `full_phone_2` | 再下一个备用号 | string | 没有则空串 |
+| `phone_index` | 号码下标 | int | 0 起 |
+| `feedback_recorded` | 已记录反馈 | int | 1=已落库（换号不扣费） |
+| `route` | 线路 | string | 如「长沙市→昆明市」 |
+| `charged` | 是否扣费 | int | 1=本次扣额度；0=窗口内重复或换号 |
+| `repeat` | 窗口内重复 | int | 1=10 分钟内重复获取（回快照） |
+| `window_seconds` | 防双扣窗口 | int | 600 |
+
+> 计费：每次解锁计 1 次；同 Key + 同 `track_id` 10 分钟内重复取免费（repeat=1, charged=0）；换备用号不扣；免费 Key 每日上限 10 次。
 
 ## 2. 运价查询 `priceQuery`
 

@@ -18,7 +18,6 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const SKILL_DIR = join(HERE, '..');
 const SCRIPTS = join(SKILL_DIR, 'scripts');
 const SERVER_NAME = 'find-direct-logistics';
-const SERVER_VERSION = '1.4.0';
 const SUPPORTED_PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const DEFAULT_PROTOCOL = '2024-11-05';
 
@@ -30,6 +29,10 @@ function loadConfig() {
   }
 }
 const CFG = loadConfig();
+
+// 版本号跟随 config.json 的 version，避免与技能版本脱节
+const SERVER_VERSION = String((CFG && CFG.version) || '0.0.0');
+
 
 function resolveApiKey(explicit) {
   const k = String(explicit || process.env.LQ_API_KEY || CFG.api_key || '').trim();
@@ -176,6 +179,39 @@ const TOOLS = [
     },
   },
   {
+    name: 'list_companies',
+    title: '查承运商清单',
+    description:
+      '查承运商清单（运单查询支持的公司编码列表）：返回 code（公司编码）、name（公司全名）、alias（简称）、type（数据源类型）。' +
+      '用户问「有哪些物流公司能查」「这家公司支持吗」时先用它；运单查询要给公司名时也可先在这里确认口径。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        keyword: { type: 'string', description: '按公司名/简称/编码过滤（可选，不填返回全部）' },
+        api_key: { type: 'string', description: 'API Key（可选，清单接口免鉴权）' },
+      },
+    },
+  },
+  {
+    name: 'unlock_contact',
+    title: '解锁承运商电话',
+    description:
+      '按线路解锁承运商电话：传专线查询结果里的 track_id，返回联系人 + 电话 + 备用号。' +
+      '只对「按次解锁」形态（route_contact_unlock）的 Key 有效；整批带电话形态的 Key 不用调（线路结果里已有电话）。' +
+      '同一线路 10 分钟内重复解锁不扣次数；号码打不通时传 bad_phone 换下一个号（不扣次数）。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        track_id: { type: 'integer', description: '线路号（专线查询结果 result_list[].track_id，必填）' },
+        carrier_name: { type: 'string', description: '公司名校验（可选，与线路登记名不符会报 400）' },
+        bad_phone: { type: 'string', description: '号码不通反馈（可选）：传不通的号码，返回下一个备用号，不扣次数' },
+        phone_index: { type: 'integer', description: '按 0 起下标换号（可选，与 bad_phone 二选一）' },
+        api_key: { type: 'string', description: 'API Key（可选）' },
+      },
+      required: ['track_id'],
+    },
+  },
+  {
     name: 'get_key_quota',
     title: '查 Key 配额',
     description: '查当前 API Key 的额度与剩余次数（未配 Key 时给匿名日配额）。',
@@ -264,6 +300,72 @@ async function callTool(name, args) {
     return textResult(j.text || j.message || '', j);
   }
 
+  if (name === 'list_companies') {
+    const url = String(CFG.company_list_url || 'https://www.cha56.cc/api/logistics/companyList');
+    const headers = { 'User-Agent': 'find-direct-logistics-mcp' };
+    if (key) headers['X-API-Key'] = key;
+    try {
+      const r = await fetch(url, { headers, signal: AbortSignal.timeout(20000) });
+      const body = await r.text();
+      let j = null;
+      try { j = JSON.parse(body); } catch (e) { j = null; }
+      if (!j) return toolError('公司清单接口返回非 JSON：' + body.slice(0, 200));
+      if (j.code !== 200) return toolError('公司清单接口返回异常（HTTP ' + r.status + '）：' + String(j.msg || ''));
+      const all = Array.isArray(j.data && j.data.list) ? j.data.list : [];
+      const kw = s(a.keyword);
+      const list = kw
+        ? all.filter((x) => [x && x.code, x && x.name, x && x.alias]
+            .some((v) => String(v || '').toLowerCase().indexOf(kw.toLowerCase()) >= 0))
+        : all;
+      if (!list.length) {
+        return textResult(
+          kw
+            ? '公司清单里没有匹配「' + kw + '」的公司。\n可用公司：' + all.map((x) => (x && x.name) || '').filter(Boolean).join('、')
+            : '公司清单为空。',
+          { registered: false, keyword: kw || null, list: [], total: all.length }
+        );
+      }
+      const lines = ['🚚 承运商清单（运单查询支持的公司，共 ' + all.length + ' 家）'];
+      if (kw) lines.push('　🔍 过滤：' + kw + '（命中 ' + list.length + ' 家）');
+      lines.push('━━━━━━━━━━━━━━━━━━━━━━');
+      list.forEach((x, i) => {
+        const bits = [(x && x.name) || '（无名称）'];
+        if (x && x.alias) bits.push('简称 ' + x.alias);
+        if (x && x.code) bits.push('编码 ' + x.code);
+        if (x && x.type) bits.push('数据源 ' + x.type);
+        lines.push((i + 1) + '. ' + bits.join(' ｜ '));
+      });
+      lines.push('━━━━━━━━━━━━━━━━━━━━━━');
+      lines.push('💡 怎么用');
+      lines.push('　1️⃣ 查运单要带公司名；拿不准先用这个清单核对口径（运单查询按公司名匹配）');
+      lines.push('　2️⃣ 清单里的编码（如 sys_22）也可以直接当 company_code 传');
+      return textResult(lines.join('\n'), {
+        registered: true, keyword: kw || null, total: all.length, list: list,
+      });
+    } catch (e) {
+      return toolError('公司清单查询失败：' + String((e && e.message) || e));
+    }
+  }
+
+  if (name === 'unlock_contact') {
+    const tid = Number(a.track_id);
+    if (!Number.isFinite(tid) || tid <= 0) return toolError('缺少 track_id（专线查询结果里的线路号）');
+    const argv = ['--format', 'json', '--track-id', String(Math.floor(tid))];
+    if (s(a.carrier_name)) argv.push('--carrier-name', s(a.carrier_name));
+    if (s(a.bad_phone)) argv.push('--bad-phone', s(a.bad_phone));
+    if (Number.isFinite(Number(a.phone_index))) argv.push('--phone-index', String(Math.floor(Number(a.phone_index))));
+    argv.push(...keyArgs);
+    const res = await runScript('contact-unlock.mjs', argv);
+    const j = parseJsonOutput(res);
+    if (!j) return toolError('电话解锁失败：' + (res.stderr || res.stdout || '无输出').trim().slice(0, 400));
+    if (!j.ok) {
+      const err = toolError('电话解锁失败：' + String(j.message || '未知错误'));
+      err.structuredContent = j;
+      return err;
+    }
+    return textResult(j.text || '', j);
+  }
+
   if (name === 'get_key_quota') {
     const url = String(CFG.key_info_url || 'https://www.cha56.cc/api/logistics/keyInfo');
     const headers = { 'User-Agent': 'find-direct-logistics-mcp' };
@@ -295,13 +397,22 @@ process.stdin.on('data', (chunk) => {
   while ((idx = buffer.indexOf('\n')) >= 0) {
     const line = buffer.slice(0, idx).trim();
     buffer = buffer.slice(idx + 1);
-    if (line) handleLine(line);
+    if (line) enqueue(line);
   }
 });
+// 客户端发完请求就关 stdin 时，若还有工具调用在跑（异步 fetch），
+// 直接 exit 会把结果掐掉——先等在途调用收尾再退出。
+let pending = 0;
+async function drainAndExit() {
+  for (let i = 0; i < 200 && pending > 0; i++) {
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  process.exit(0);
+}
 process.stdin.on('end', () => {
   const line = buffer.trim();
-  if (line) handleLine(line);
-  process.exit(0);
+  if (line) enqueue(line);
+  drainAndExit();
 });
 
 function send(msg) {
@@ -316,6 +427,14 @@ function reply(id, result) {
 function fail(id, code, message) {
   if (id === undefined || id === null) return;
   send({ jsonrpc: '2.0', id, error: { code, message } });
+}
+
+// 串行处理：一次只跑一条请求，响应按请求顺序返回（客户端解析更稳）
+let chain = Promise.resolve();
+function enqueue(line) {
+  chain = chain.then(() => handleLine(line)).catch((e) => {
+    process.stderr.write('[MCP] handle error: ' + String((e && e.stack) || e) + '\n');
+  });
 }
 
 async function handleLine(line) {
@@ -337,7 +456,9 @@ async function handleLine(line) {
       capabilities: { tools: { listChanged: false } },
       serverInfo: { name: SERVER_NAME, version: SERVER_VERSION, title: '找直达物流' },
       instructions:
-        '查物流四件事：①直达专线（每条含公司名/运价/时效/收货地址/到货地址/联系电话，VIP 线路优先成批）②运价（长沙发出）③运单轨迹 ④货源发布（默认预演，confirm=true 才提交）。输出照抄工具返回的文本，不要改写成表格。',
+        '查物流四件事：①直达专线（每条含公司名/运价/时效/收货地址/到货地址/联系电话，VIP 线路优先成批）②运价（长沙发出）③运单轨迹 ④货源发布（默认预演，confirm=true 才提交）。' +
+        '另有 list_companies（承运商清单）与 unlock_contact（按线路解锁电话，仅「按次解锁」形态 Key 需要）。' +
+        '输出照抄工具返回的文本，不要改写成表格。',
     });
     return;
   }
@@ -359,11 +480,14 @@ async function handleLine(line) {
   if (method === 'tools/call') {
     const p = msg.params || {};
     const name = s(p.name);
+    pending++;
     try {
       const result = await callTool(name, p.arguments || {});
       reply(id, result);
     } catch (e) {
       reply(id, toolError('工具执行异常：' + String((e && e.message) || e)));
+    } finally {
+      pending--;
     }
     return;
   }

@@ -36,6 +36,7 @@
 | `data.cargo_type` | 本次查询的货物类型口径：普货 / 冷链 / 全部 |
 | `data.contact` | 联系电话（仅 `route_and_contact` 权限返回），匿名查询没有这个字段 |
 | `data.is_allow_contact` | 是否允许返回电话；`false` 时不返回 `contact` |
+| `data.contact_mode` | 电话形态：`inline`=整批带电话（route_and_contact）/ `unlock`=线路不带电话、按公司解锁（route_contact_unlock）/ `none`=无电话权限 |
 | `data.entitlement` | `ok`（有 Key）/ `anonymous`（匿名） |
 | `data.city_resolved` | 起止城市的解析结果（`city_id` / `city_name` / `folded_from`） |
 | `data.page` | `offset` / `size` / `total` / `has_more` / `next_at` / `charged` / `vip_count` / `batch_count`（本批实际条数） |
@@ -114,11 +115,24 @@
 
 **`com_1008` 清单名是「金城速运」，但运单接口返回的公司名是「金城物流」，两个名都要能匹配。**
 
-#### 地址更新 `POST /api/logistics/addressUpdate` —— **⚠️ 后端尚未上线**
+#### 电话解锁 `POST /api/logistics/contact`（仅 `route_contact_unlock` 形态 Key）
 
-线上 `Logistics.php` 里**没有这个接口**，直接调用返回「接口不存在：logistics/addressUpdate」；官方文档 v1.3.0 的接口清单里**也没有**它。
+**入参**：`track_id`（必填，对外线路号）/ `carrier_name`（选传校验，不符 400）/ `bad_phone`（选传，号码不通反馈）/ `phone_index`（选传，0 起下标）。
 
-技能里带着 `scripts/address-update.mjs` 是为后端上线预留的。**后端上线前不要承诺能改地址**：用户说「把地址改成 XX」时，如实回「平台地址更新接口还没上线」，或建议直接联系承运商网点确认地址，不要假装改成功，也不要自己改库。
+| 字段 | 说明 |
+| --- | --- |
+| `data.carrier_name` | 承运公司名（线路登记名） |
+| `data.contact_person` | 联系人 |
+| `data.full_phone` | 当前号码（反馈换号时为备用号） |
+| `data.full_phone_2` | 再下一个备用号（没有则空串） |
+| `data.phone_index` | 当前号码下标（0 起） |
+| `data.feedback_recorded` | 1=已记录号码不通反馈（换号不扣次数） |
+| `data.route` | 线路，如「长沙市→昆明市」 |
+| `data.charged` | 1=本次扣了额度；0=窗口内重复获取或换号未扣 |
+| `data.repeat` | 1=10 分钟窗口内重复获取（回快照） |
+| `data.window_seconds` | 防双扣窗口秒数（600） |
+
+鉴权：**只有 `route_contact_unlock` 形态可调**；匿名 / `route_only` → 403；`route_and_contact`（整批形态）→ 403「无需调用」。每次解锁计 1 次；同 Key + 同 `track_id` 10 分钟内重复取免费（repeat=1, charged=0）；换备用号不扣次数；无更多备用号返回 404「已无更多备用号码」。免费 Key 每日解锁上限 10 次。
 
 #### Key 信息 `GET /api/logistics/keyInfo`（头带 `X-API-Key`）
 
@@ -126,6 +140,6 @@
 
 鉴权头统一是 `X-API-Key`。v3 还提供 `lead`（留资/货源）、`keyApply` / `keyInfo`（发 Key 与查用量），以及 `devApply` / `devOrder` / `devUpload` / `devStatus`（开发者动作，暂未接入）。
 
-`GET /api/logistics/keyInfo` 带 Key 查询，返回 `permission`（当前是 `route_and_contact`，有电话权限）、`quota_per_day`，以及 `quota_today` 分动作用量（`routeQuery` / `priceQuery` / `waybill` 各自的 `used / limit / remaining / reset_at`）。查配额用这个比数响应头准。
+`GET /api/logistics/keyInfo` 带 Key 查询，返回 `permission`（`route_only` / `route_and_contact` / `route_contact_unlock` 三种形态之一）、`quota_per_day`，以及 `quota_today` 分动作用量（`routeQuery` / `priceQuery` / `waybill` 各自的 `used / limit / remaining / reset_at`）。查配额用这个比数响应头准。
 
 接口体检：`GET /api/logistics/index` 返回 `v`、各动作配额与 `actions` 列表，排查时先打这个。

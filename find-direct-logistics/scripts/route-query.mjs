@@ -10,6 +10,7 @@
 //       （--start 可以不传：按 config.json 的 defaults.start_city 查，没配就兜底长沙）
 //       [--offset N 显式指定批次起始下标，默认首查 0（从第 1 条开始）]
 //       [--cargo-type 普货|冷链|all 货物类型分流，默认普货（冷链线路不混在普货里）]
+//       [--unlock-phone 当前 Key 为「按次解锁」形态时，逐家解锁本批线路的电话（每家计 1 次额度）]
 //       [--format text|json] [--json] [--api-key KEY]
 
 import { readFileSync, writeFileSync, existsSync, renameSync, unlinkSync, readdirSync, statSync } from 'node:fs';
@@ -72,7 +73,7 @@ function die(msg, code = 2) {
 }
 
 function parseArgs(argv) {
-  const out = { size: 0, weight: 0, volume: 0, all: false, next: false, refresh: false, json: false, format: 'text', offset: -1, cargoType: '普货' };
+  const out = { size: 0, weight: 0, volume: 0, all: false, next: false, refresh: false, json: false, format: 'text', offset: -1, cargoType: '普货', unlockPhone: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const next = () => argv[++i];
@@ -88,6 +89,7 @@ function parseArgs(argv) {
     else if (a === '--next') out.next = true;
     else if (a === '--refresh') out.refresh = true;
     else if (a === '--offset') out.offset = parseInt(next(), 10);
+    else if (a === '--unlock-phone') out.unlockPhone = true;
     else if (a === '--cargo-type') {
       const ct = String(next() || '').trim();
       if (ct === '冷链' || ct === '冷') out.cargoType = '冷链';
@@ -183,6 +185,7 @@ if (!args.start) {
 if (!args.start || !args.end) die('需要 --end（地级市或县级市，如 长沙 / 长沙市 / 湘乡）；--start 不传时按默认出发城市查');
 
 const baseUrl = cfg.base_url || 'https://www.cha56.cc/api/logistics/routeQuery';
+const contactUrl = cfg.contact_url || 'https://www.cha56.cc/api/logistics/contact';
 const apiKey = args.apiKey || process.env.LQ_API_KEY || cfg.api_key || '';
 // 无 Key 时降级为匿名查询（按 IP 配额：专线 20 次/天），只是没有商家电话
 const anonymous = !apiKey;
@@ -266,6 +269,42 @@ function writeState(st) {
   } catch (e) {
     try { unlinkSync(tmp); } catch (e2) { /* 忽略清理失败 */ }
     process.stderr.write('[WARN] 状态文件写入失败（不影响本次输出）：' + e.message + '\n');
+  }
+}
+
+// 按公司解锁电话（仅 route_contact_unlock 形态的 Key 可用）。
+// 返回 {ok, phone, alt, person, charged, repeat, msg}；失败时 ok=false，msg 是后端原话。
+async function unlockContact(trackId, carrierName) {
+  if (!trackId) return { ok: false, msg: '线路没有 track_id，无法解锁' };
+  const payload = { track_id: trackId };
+  if (carrierName) payload.carrier_name = carrierName;
+  try {
+    const res = await fetch(contactUrl, {
+      method: 'POST',
+      headers: Object.assign(
+        { 'Content-Type': 'application/json' },
+        apiKey ? { 'X-API-Key': apiKey } : {}
+      ),
+      body: JSON.stringify(payload),
+    });
+    const raw = await res.text();
+    let body = null;
+    try { body = JSON.parse(raw); } catch (e) { body = null; }
+    if (!body || body.code !== 200) {
+      return { ok: false, msg: (body && body.msg) || ('HTTP ' + res.status) };
+    }
+    const d = body.data || {};
+    return {
+      ok: true,
+      phone: String(d.full_phone || ''),
+      alt: String(d.full_phone_2 || ''),
+      person: String(d.contact_person || ''),
+      charged: d.charged ? 1 : 0,
+      repeat: d.repeat ? 1 : 0,
+      msg: '',
+    };
+  } catch (e) {
+    return { ok: false, msg: '接口不可达：' + e.message };
   }
 }
 
@@ -493,6 +532,9 @@ writeState({
 
 const routeRows = [];
 const out = [];
+// 电话形态（后端 1.4.5）：inline=整批带电话 / unlock=按公司解锁 / none=无电话权限
+const contactMode = String((data && data.contact_mode) || 'none');
+let phoneUnlockHint = '';   // 解锁提示（循环外，hints 段要用）
 const notice = (!args.all && directCount === 0 && midCount > 0)
   ? '注意：本批接口返回的在营线路全部为中转，未含直达专线。'
   : '';
@@ -580,7 +622,8 @@ const unifiedUnitPrice = pr && pr.min !== undefined && pr.max !== undefined
   ? (String(pr.min) === String(pr.max) ? String(pr.min) : String(pr.min) + '~' + String(pr.max)) + ' ' + String(pr.unit || '元/吨')
   : null;
 
-chunk.forEach((item, i) => {
+for (let i = 0; i < chunk.length; i++) {
+  const item = chunk[i];
   const p = item.price_ref || {};
   const heavy = sane(p.heavy_price);
   const light = sane(p.light_price);
@@ -633,12 +676,39 @@ chunk.forEach((item, i) => {
   const arriveAddr = fullEnd || fullAddr(destName, arrivalDistricts[0] || '', '')
     || '（接口未登记到货地址，请电话承运商确认）';
 
+  // 电话有三种形态（后端 1.4.5）：
+  //   inline —— route_and_contact：线路里直接带 contact，整批都有电话（默认形态）
+  //   unlock —— route_contact_unlock：线路不带电话，按 track_id 调 contact 接口按家解锁
+  //   none   —— route_only / 匿名：没有电话权限
   const c = item.contact;
-  const phone = c && c.full_phone
-    ? String(c.full_phone)
-    : (anonymous
+  const itemContactMode = contactMode || String((c ? 'inline' : 'none'));
+  let phone = '';
+  let phoneAlt = '';
+  let phonePerson = '';
+  if (c && c.full_phone) {
+    phone = String(c.full_phone);
+    phoneAlt = String(c.full_phone_2 || '');
+    phonePerson = String(c.contact_person || '');
+  } else if (itemContactMode === 'unlock') {
+    phone = '（按次解锁形态，线路不带电话）';
+    if (args.unlockPhone) {
+      const u = await unlockContact(item.track_id, item.carrier_name || '');
+      if (u.ok) {
+        phone = u.phone || '（接口未返回号码）';
+        phoneAlt = u.alt || '';
+        phonePerson = u.person || '';
+      } else {
+        phone = '（解锁失败：' + u.msg + '）';
+        phoneUnlockHint = u.msg;
+      }
+    } else {
+      phoneUnlockHint = '当前 Key 是按次解锁形态，电话要按公司单独解锁。';
+    }
+  } else {
+    phone = anonymous
       ? '需 route_and_contact 权限的 API Key（未配置 Key，匿名查询不返回电话）'
-      : '需 route_and_contact 权限的 API Key（当前 Key 无电话权限）');
+      : '需 route_and_contact 权限的 API Key（当前 Key 无电话权限）';
+  }
 
   routeRows.push({
     no: from + i,
@@ -667,6 +737,9 @@ chunk.forEach((item, i) => {
     end_address_raw: fullEnd,
     delivery_area: item.delivery_area || '',
     phone: phone,
+    phone_alt: phoneAlt || null,
+    contact_person: phonePerson || null,
+    contact_mode: itemContactMode,
     cargo_type: item.cargo_type || '普货',
     vip: !!item.vip,
   });
@@ -685,8 +758,10 @@ chunk.forEach((item, i) => {
   out.push('　📥 收货地址：' + safeText(pickupAddr));
   out.push('　📮 到货地址：' + safeText(arriveAddr));
   out.push('　📞 电话：' + safeText(phone));
+  if (phoneAlt) out.push('　📞 备用号：' + safeText(phoneAlt));
+  if (phonePerson) out.push('　👤 联系人：' + safeText(phonePerson));
   out.push('');
-});
+}
 
 const summaryDistricts = Array.isArray(summary.districts) ? summary.districts.filter(Boolean) : [];
 const districts = summaryDistricts.length ? summaryDistricts : arrivalDistricts;
@@ -784,6 +859,16 @@ if (data.quota) {
 if (anonymous) {
   hints.push('本次为匿名查询（按 IP 计配额），商家电话不返回；配置 API Key 后可拿到电话。');
 }
+if (contactMode === 'unlock') {
+  if (args.unlockPhone) {
+    hints.push('本批电话已按公司逐家解锁（每家计 1 次解锁额度，同一家 10 分钟内重复取不扣次数）。');
+  } else {
+    hints.push('当前 Key 是「按次解锁」形态（route_contact_unlock）：线路不带电话，要电话就说「把这几家的电话解锁」，我会逐家解锁（每家计 1 次额度，同一家 10 分钟内重复取不扣次数）。');
+  }
+}
+if (phoneUnlockHint && !args.unlockPhone) {
+  hints.push('解锁提示：' + phoneUnlockHint);
+}
 out.push(SEP);
 out.push('💡 怎么用');
 hints.forEach((h, i) => out.push('　' + numEmoji(i + 1) + ' ' + h));
@@ -824,6 +909,7 @@ if (args.format === 'json') {
       transit_days: daysRange,
     },
     notice: notice,
+    contact_mode: contactMode,
     cargo_type: args.cargoType || '全部',
     cargo_counts: {
       general: cargoCounts2 ? (num(cargoCounts2['普货']) ?? 0) : 0,

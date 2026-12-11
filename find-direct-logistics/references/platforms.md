@@ -10,11 +10,11 @@
 
 ## MCP 支持对照（2026-12 核实）
 
-同一份技能目录，**Skill 和 MCP 两种接入方式都在包里**（§mcp/server.mjs§）。下表是各平台目前的能力：
+同一份技能目录，**Skill 和 MCP 两种接入方式都在包里**（`mcp/server.mjs`）。下表是各平台目前的能力：
 
 | 平台 | 技能目录（Skill） | MCP 客户端 | 说明 |
 | --- | --- | --- | --- |
-| Qwen Code | ✅ | ✅ | 官方有 MCP 特性页，也支持 §npx skills add§ |
+| Qwen Code | ✅ | ✅ | 官方有 MCP 特性页，也支持 `npx skills add` |
 | Kimi Code | ✅ | ✅ | 官方有 MCP 文档 |
 | Qoder | ✅ | ✅ | 阿里云官方 MCP 指南 |
 | DeepSeek Code（dcl） | ✅ | ✅ | 官方 MCP 页，支持 stdio / HTTP 等四种连接方式 |
@@ -30,7 +30,7 @@
 | CodeGeeX / ZCode | ✅ | 待核实 | ZCode 有插件市场，是否能挂 MCP 未见公开说明 |
 | CodeArts Snap（华为） | ❌（按提示词+脚本人工交付） | 待核实 | 未查到公开的 Skills 目录规范 |
 
-**怎么用这张表**：只支持 Skill 的平台（千问办公、豆包、元宝等）走安装提示词或上传 ZIP；两边都支持的平台，**先按提示词装 Skill，再按需把同一个目录里的 §mcp/server.mjs§ 挂成 MCP**——MCP 是多挂一层进程，不用重新下载。
+**怎么用这张表**：**默认一律先装 Skill**——只支持 Skill 的平台（千问办公、豆包、元宝等）走安装提示词或上传 ZIP；两边都支持的平台也先装 Skill，**装不了技能目录的平台才改装 MCP**（同一个目录里的 `mcp/server.mjs`，不用重新下载，只是多挂一层进程）。
 
 ## 两种运行模式
 
