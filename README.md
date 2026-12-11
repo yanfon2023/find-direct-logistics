@@ -6,7 +6,7 @@
 
 - 落地页（含申请 Key）：https://www.cha56.cc/logistics/
 - 技能在线包：https://www.cha56.cc/logistics/find-direct-logistics.zip （镜像 https://www.chahuoyun.cn/logistics/find-direct-logistics.zip）
-- 接口说明文档：https://www.cha56.cc/logistics/api-docs.md
+- 接口说明文档：https://www.cha56.cc/api/logistics/guide?format=md （程序解析用 ?format=json）
 - 许可证：MIT
 
 ## 这个 Skill 能干什么
