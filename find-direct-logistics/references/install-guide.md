@@ -66,3 +66,27 @@ node scripts/update-skill.mjs --apply    # 同步：下载 → sha256 校验 →
 
 版本清单：`https://www.cha56.cc/logistics/skill/find-direct-logistics/latest.json`
 （镜像 `https://www.chahuoyun.cn/logistics/skill/find-direct-logistics/latest.json`）。发布规范见 `references/release-spec.md`。
+
+## 也可以当通用 MCP 用（stdio，零依赖）
+
+技能包自带 `mcp/server.mjs`：一个通用 MCP Server，任何支持 MCP 的客户端（Claude Desktop、Cursor、Qwen Code、opencode、Cherry Studio、Trae 等）挂上就能用，不用逐平台适配，也**不用 npm install**（只用 Node 18+ 内置能力）。
+
+```bash
+node mcp/server.mjs
+```
+
+客户端配置（Claude Desktop / Cursor / Qwen Code 同结构）：
+
+```json
+{
+  "mcpServers": {
+    "find-direct-logistics": {
+      "command": "node",
+      "args": ["/绝对路径/find-direct-logistics/mcp/server.mjs"],
+      "env": { "LQ_API_KEY": "lq_xxxx" }
+    }
+  }
+}
+```
+
+工具：`query_routes`（专线）/ `query_price`（运价）/ `query_waybill`（运单）/ `publish_lead`（货源发布，默认预演）/ `get_key_quota`（配额）。输出与技能脚本完全一致。详见 `mcp/mcp.md`。

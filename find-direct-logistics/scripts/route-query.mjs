@@ -7,6 +7,7 @@
 //   本脚本把当前窗口的 5 条再切成 --size（默认 3）块展示；窗口内翻块走本地状态，不消耗配额。
 //
 // 参数：--start --end [--size N] [--weight kg] [--volume m3] [--dims "长*宽*高cm"] [--all] [--next] [--refresh]
+//       （--start 可以不传：按 config.json 的 defaults.start_city 查，没配就兜底长沙）
 //       [--offset N 显式指定批次起始下标，默认首查 0（从第 1 条开始）]
 //       [--cargo-type 普货|冷链|all 货物类型分流，默认普货（冷链线路不混在普货里）]
 //       [--format text|json] [--json] [--api-key KEY]
@@ -160,7 +161,6 @@ function fullAddr(cityFull, district, short) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const args = parseArgs(process.argv.slice(2));
-if (!args.start || !args.end) die('需要 --start 与 --end（地级市或县级市，如 长沙 / 长沙市 / 湘乡）');
 if (!['text', 'json'].includes(args.format)) die('--format 只能是 text 或 json');
 if (args.size && (!Number.isInteger(args.size) || args.size < 1)) die('--size 必须是 ≥1 的整数');
 
@@ -170,6 +170,17 @@ try {
 } catch (e) {
   die('读取 config.json 失败：' + e.message);
 }
+
+// 出发城市默认值：优先 config.json 的 defaults.start_city；没配（或配成空）兜底长沙。
+// 用户只说了目的地时，按这个默认城市直接查，不要反问、也不要自己猜别的城市。
+const FALLBACK_START_CITY = '长沙';
+const cfgStartCity = String((cfg.defaults && cfg.defaults.start_city) || '').trim();
+let usedDefaultStart = false;
+if (!args.start) {
+  args.start = cfgStartCity || FALLBACK_START_CITY;
+  usedDefaultStart = true;
+}
+if (!args.start || !args.end) die('需要 --end（地级市或县级市，如 长沙 / 长沙市 / 湘乡）；--start 不传时按默认出发城市查');
 
 const baseUrl = cfg.base_url || 'https://www.cha56.cc/api/logistics/routeQuery';
 const apiKey = args.apiKey || process.env.LQ_API_KEY || cfg.api_key || '';
@@ -657,9 +668,11 @@ chunk.forEach((item, i) => {
     delivery_area: item.delivery_area || '',
     phone: phone,
     cargo_type: item.cargo_type || '普货',
+    vip: !!item.vip,
   });
 
   out.push(numEmoji(from + i) + ' ' + safeText(item.carrier_name || '（接口未返回公司名）')
+    + (item.vip ? ' ⭐ VIP专线' : '')
     + (item.cargo_type === '冷链' ? ' ❄️ 冷链专线' : ''));
   out.push('　💰 ' + priceLine);
   if (totalText) {
@@ -734,6 +747,12 @@ out.push('📝 线路说明');
 notes.forEach((n) => out.push(styleNote(n)));
 out.push('');
 const hints = [];
+if (usedDefaultStart) {
+  hints.push('本次出发城市按默认设置：' + args.start + '（config.json 的 defaults.start_city；换城市直接说）。');
+}
+if (chunk.some((x) => x.vip)) {
+  hints.push('⭐ 本批是 VIP 专线线路（VIP 组优先出），其余线路回复「下一批」继续看。');
+}
 if (windowRemaining) {
   hints.push('本批还剩 ' + windowRemaining + ' 条，回复「下一批」我直接从本批接着展示（不消耗配额）。');
 } else if (hasMore) {
@@ -784,6 +803,8 @@ if (args.format === 'json') {
       from: from, to: to, total: total, size: size,
       window_size: list.length, window_remaining: windowRemaining,
       has_more: hasMore, next_at: nextAt,
+      vip_count: num(summary.vip_count) ?? 0,
+      default_start_city: usedDefaultStart ? args.start : null,
     },
     routes: routeRows,
     summary: {

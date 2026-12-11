@@ -1,6 +1,6 @@
 ---
 name: find-direct-logistics
-version: 1.3.1
+version: 1.4.1
 displayNames:
   zh-Hans: 找直达物流
 description: |
@@ -47,21 +47,25 @@ description: |
 - **只读接口不写库**（后端已上写入闸门）：专线/运价/运单/公司列表/文档接口一律只读，带写入类或注入类参数名（`sql`/`where`/`update`/`delete`/`file`/`token` 等）直接 403；货源发布走独立接口，需手机号 + 频控 + 每日上限。
 - **报错照接口原话转达**：400/403/429 都带原因文案，照抄即可；**不复现堆栈、不猜内部错误、不换参数试探**。
 - **请求方法**：货源发布（lead）**只用 POST**，手机号不要放进网址（会进 Nginx 访问日志与浏览器历史）；其它查询接口 GET / POST 都行，只读接口拒绝 PUT / PATCH / DELETE。
+- **VIP 组优先成批**（后端 2026-12-11 起）：该线路有有效期内的 VIP 线路时，**首批只返回 VIP 组线路**（不足一批也不拿普通线路补），普通线路要回复「下一批」才出现。例：长沙→昆明首批只有「盈凯物流 ⭐ VIP专线」，长沙→潮州首批只有「江泰物流 ⭐ VIP专线」。VIP 标记来自接口 `result_list[].vip`，**照抄显示**，不要自己判断哪条是 VIP。
+- **默认出发城市**：`config.json` 的 `defaults.start_city`（当前是「长沙」）是缺省出发城市；没配就兜底长沙。用户只说了目的地时**按这个默认城市直接查**，不要反问、也不要自己猜别的城市。
 
 ## Inputs to collect
 
-- 出发城市、目的城市（地级市，「长沙」或「长沙市」都认）。缺任一先问，不要按上下文猜城市。
+- 目的城市（地级市，「长沙」或「长沙市」都认）必填，缺了就问。
+- 出发城市：不传就用 `config.json` 的 `defaults.start_city`（默认「长沙」），脚本会自动带上并在输出里注明「本次出发城市按默认设置」；用户明确说了出发城市就用用户说的。
 - 可选：货物重量（kg）、体积（m³），用户说了才带。
 - 货源发布额外需要**手机号**（平台靠它回拨），没有就问。
 - API Key：技能根目录 `config.json` 里已有一个可用 Key（首次安装的用户需要先申请，见下方「首次安装与取 Key」）。
 
 ## Procedure
 
-1. 起止城市齐全后运行脚本，脚本输出即最终答案。
+1. 起止城市齐全后运行脚本，脚本输出即最终答案。出发城市用户没说就不传，脚本按默认城市（长沙）查。
    原因：脚本用 Node 内置 fetch 发 UTF-8 JSON；在 PowerShell 里直接 `curl -d` 传中文会被本地代码页破坏，接口回「json格式错误」。
 
    ```powershell
    node "K:\AI测价\skills\find-direct-logistics\scripts\route-query.mjs" --start 长沙 --end 海口
+   node "K:\AI测价\skills\find-direct-logistics\scripts\route-query.mjs" --end 海口
    ```
 
 2. 把脚本输出原样贴给用户，不改数字、不补电话、不重排线路。
@@ -286,18 +290,10 @@ node scripts\address-update.mjs --track-id 90692200 --end-address "广州白云�
 
 ## 接口分页模型（实测 2026-12-11）
 
-接口每次只返回 `size=5` 条，`data.page` 给出 `offset / size / total / has_more / window_seconds / next_at / charged`：
+接口每批 5 条、2 分钟窗口、显式 `offset` 批次、**VIP 组优先成批**、地址字段改版、城市折叠、运价占位值、配额等完整口径见 `references/pagination-model.md`。
 
-- 同一查询条件（城市对 + 参数）有一个服务端窗口；窗口内重复请求返回同一批，`charged=0`，不扣配额。
-- `next_at` 之后的下一次请求才推进窗口（offset += 5）并扣 1 次配额；**不传 offset 时游标只进不退**，所以「第一次查」可能落在第 10 条那种位置。
-- 到末批后 offset 钳在 `total - size`，`has_more=false`，继续请求仍返回末批。
-- **2026-12-11 起后端支持显式批次**：传 `offset=N` 就返回第 N+1 条起的那一批（每批 5 条），并把服务端游标同步到该批；不传才沿用 2 分钟游标。技能首查一律传 `offset=0`（从第 1 条开始），「下一批」传 `offset=已看条数`，**不用再等窗口**。
-- `filter_direct` 也被线上忽略：带它查湘乡→瑞安仍返回中转线路，所以直达/中转以返回的 `transit_type` 为准。
-- 地址字段已改版：线上现在返回 `start_address` / `end_address` 完整地址（含省市区、网点、门牌、导航提示），旧的 `network` 短地址字段已移除。脚本优先用完整地址，老接口才退回「城市 + 区县 + 网点简称」的拼法。
-- 城市折叠：湖南省内城市（株洲、湘乡…）没有自己的线路时会折叠到长沙查（`risk` 含 `start_capital_fallback`，线路地址显示长沙网点，属正常）；有本地线路的城市**不折叠**（深圳→杭州 出深圳本地承运商 11 条）。
-- 运价占位值：省外线路的运价常返回 999999（后端「无报价」占位），脚本会过滤成「面议」，不会把 999999 元/吨 当真价格输出。
-- 窗口按查询条件分别计；换参数（例如 `--all`）是另一个窗口，会从 offset 0 开始。
-- 配额：有效 Key 每天 40 次专线查询，自然日 0 点重置。
+- 技能首查传 `offset=0`（从第 1 条开始），「下一批」传 `offset=已看条数`，**不用再等窗口**。
+- 有 VIP 线路时**首批只出 VIP 组**（例：长沙→昆明首批只有盈凯物流），其余线路在下一批。
 
 ## 输出字段与接口字段对应
 
@@ -316,6 +312,7 @@ node scripts\address-update.mjs --track-id 90692200 --end-address "广州白云�
 | 服务内容 | `summary.service_content` | 空 → 用固定文案兜底 |
 | 批次位置 | `data.page.offset / size / total` | 无 `page` → 按本批条数算 |
 | 货物类型 | `result_list[].cargo_type`（普货 / 冷链）、`summary.cargo_counts`（两类条数）、`data.cargo_type`（本次口径） | 缺 → 按普货处理 |
+| VIP 标记 | `result_list[].vip`（true → 线路名后加「⭐ VIP专线」） | 缺 → 不加标记 |
 
 地址口径：直接用接口的 `start_address` / `end_address`，里面已带省市区、网点名和门牌（例如「江西省南昌市西湖区灌婴路龙河物流E-114号（零担）」），原样输出，不要改写、不要自己补门牌号。只有老接口没有这两个字段时，才退回「城市 + 区县 + 网点简称」的拼法。
 

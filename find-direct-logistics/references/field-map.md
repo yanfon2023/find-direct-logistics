@@ -58,7 +58,7 @@
 | `city_resolved.fallback_chain` | 回退链 | array | 记录 R1 直查 → R2 起点省会/终点父市 的命中层级，空数组=一次命中 |
 | `is_allow_contact` | 是否可给电话 | bool | 仅 `route_and_contact` Key 为 true |
 | `result_list` | 线路列表 | array | 每条=一条在营线路（`track` 一行） |
-| `page` | 翻页信息 | object | `offset`/`size`/`total`/`has_more`/`window_seconds`/`next_at`/`charged` |
+| `page` | 翻页信息 | object | `offset`/`size`/`total`/`has_more`/`window_seconds`/`next_at`/`charged`（另 `vip_count` 本线路 VIP 线路条数、`batch_count` 本批实际条数） |
 | `summary` | 汇总 | object | 见 1.4 |
 | `risk` | 风险标记 | array | `no_route` / `no_direct` / `lead_saved` / `lead_save_failed` / `phone_invalid` / `price_fallback` / `debug_all` |
 | `entitlement` | 权限判定 | string | `anonymous` / `ok` / `route_only` / `key_not_found` / `key_disabled` / `key_expired` |
@@ -78,6 +78,7 @@
 | `price_ref` | 参考价 | object | `heavy_price` 重货（元/吨）、`heavy_unit`、`light_price` 泡货（元/方）、`light_unit`、`truck_price` 整车（文字） |
 | `support_goods` | 可运货物 | array | 默认 `["普货"]`，按货物类型追加 |
 | `cargo_type` | 货物类型 | string | `普货` / `冷链`（按承运商 `company.type_id` 判定，不靠地址关键词猜） |
+| `vip` | VIP 标记 | bool | 有效期内 VIP 线路（`track.vip_status=1` 且 `vip_end_time` 未过期）= true；VIP 组线路优先成批展示 |
 | `pickup` | 提货方式 | string | 如「可协商」 |
 | `delivery` | 送货方式 | string | 如「可协商」 |
 | `delivery_area` | 末端落点区县 | string | 该线路送达的区县，如「白云区」 |
@@ -92,6 +93,7 @@
 | --- | --- | --- | --- |
 | `carrier_count` | 承运商家数 | int | — |
 | `cargo_counts` | 冷链/普货条数 | object | `普货` / `冷链` 两条数，**不受 `cargo_type` 过滤影响** |
+| `vip_count` | VIP 线路条数 | int | 本线路有效期内 VIP 线路条数（VIP 组单独成批） |
 | `cargo_type` | 本次货物类型口径 | string | 普货 / 冷链 / 全部 |
 | `direct_count` | 直达条数 | int | — |
 | `district_count` | 覆盖区县数 | int | — |

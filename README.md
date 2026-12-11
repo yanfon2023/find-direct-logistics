@@ -65,6 +65,30 @@ node scripts/price-query.mjs --mode truck --city 长沙
 node scripts/waybill-query.mjs --bill-no <运单号> --company-name <承运公司>
 ```
 
+## 作为通用 MCP 使用（stdio，零依赖）
+
+技能包自带 `mcp/server.mjs` —— 一个通用 MCP Server，任意支持 MCP 的客户端（Claude Desktop、Cursor、Qwen Code、opencode、Cherry Studio、Trae 等）挂上就能用，**不用 npm install**（只用 Node 18+ 内置能力）。
+
+```bash
+node mcp/server.mjs
+```
+
+客户端配置（Claude Desktop / Cursor / Qwen Code 同结构）：
+
+```json
+{
+  "mcpServers": {
+    "find-direct-logistics": {
+      "command": "node",
+      "args": ["/绝对路径/find-direct-logistics/mcp/server.mjs"],
+      "env": { "LQ_API_KEY": "lq_xxxx" }
+    }
+  }
+}
+```
+
+工具：`query_routes`（专线）/ `query_price`（运价）/ `query_waybill`（运单）/ `publish_lead`（货源发布，默认预演）/ `get_key_quota`（配额）。输出与技能脚本完全一致。详见 `find-direct-logistics/mcp/mcp.md`。
+
 ## 目录结构
 
 ```

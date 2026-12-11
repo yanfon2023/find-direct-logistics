@@ -24,7 +24,7 @@
 
 | 字段 | 说明 |
 | --- | --- |
-| `data.result_list[]` | 线路明细：`track_id` / `route_name` / `carrier_name` / `transit_type`（直达·中转）/ `transit_days` / `price_ref` / `support_goods` / `cargo_type`（普货·冷链）/ `pickup` / `delivery` / `start_address` / `end_address` / `delivery_area` / `remark` / `contact` |
+| `data.result_list[]` | 线路明细：`track_id` / `route_name` / `carrier_name` / `transit_type`（直达·中转）/ `transit_days` / `price_ref` / `support_goods` / `cargo_type`（普货·冷链）/ `pickup` / `delivery` / `start_address` / `end_address` / `delivery_area` / `remark` / `vip`（有效期内 VIP 标记）/ `contact` |
 | `data.summary.price_range` | **统一价格口径**：`min` / `max` / `unit`（元/吨）/ `band`（如 1000-5000kg） |
 | `data.summary.transit_rule` | 线路时效规则，如「直达T+1，中转T+2，偏远地区T+4」 |
 | `data.summary.ship_area` / `arrival_area` | 发/到城市与区县：`city` / `districts` / `districts_all` |
@@ -32,14 +32,17 @@
 | `data.summary.distance_km` / `highway` | 里程 / 高速 |
 | `data.summary.service_content` | 服务内容（整车·零担·仓储配送…） |
 | `data.summary.cargo_counts` | 本线路两类条数：`普货` / `冷链`（**不受 `cargo_type` 过滤影响**，普货列表据此提示「另有 N 条冷链」） |
+| `data.summary.vip_count` | 本线路有效期内 VIP 线路条数（VIP 组单独成批） |
 | `data.cargo_type` | 本次查询的货物类型口径：普货 / 冷链 / 全部 |
 | `data.contact` | 联系电话（仅 `route_and_contact` 权限返回），匿名查询没有这个字段 |
 | `data.is_allow_contact` | 是否允许返回电话；`false` 时不返回 `contact` |
 | `data.entitlement` | `ok`（有 Key）/ `anonymous`（匿名） |
 | `data.city_resolved` | 起止城市的解析结果（`city_id` / `city_name` / `folded_from`） |
-| `data.page` | `offset` / `size` / `total` / `has_more` / `next_at` / `charged` |
+| `data.page` | `offset` / `size` / `total` / `has_more` / `next_at` / `charged` / `vip_count` / `batch_count`（本批实际条数） |
 | `data.quota` | `scope`（key/ip）/ `limit` / `used` / `remaining` / `reset_at` |
 | `data.risk` | `no_direct` / `no_route` 等风险标记 |
+
+**VIP 优先成批（2026-12-11 起）**：显式传 `offset` 分批时，`offset` 落在 VIP 段内的那一批**只返回 VIP 组线路**（不足 5 条也不补普通线路），普通线路整体顺延到下一批（例：长沙→昆明首批只有盈凯物流，长沙→潮州首批只有江泰物流）；`summary.vip_count` 给 VIP 线路条数，`page.batch_count` 给本批实际条数。
 
 **显式批次（2026-12-11 起）**：入参加 `offset=N`（N 为起始下标，每批 5 条）就返回第 N+1 条起的那一批，后端同时把游标同步到该批；不传 `offset` 则沿用服务端 2 分钟游标（**只进不退**，窗口一过就 +5）。
 
