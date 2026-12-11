@@ -1,6 +1,6 @@
 ---
 name: find-direct-logistics
-version: 1.4.1
+version: 1.4.3
 displayNames:
   zh-Hans: 找直达物流
 description: |

@@ -23,24 +23,34 @@
 
 ## 安装
 
-### 方式 A：skills CLI（推荐）
+三种方式装出来的是**同一份目录**，按你的网络环境挑一个就行：
 
-```bash
-npx skills add yanfon2023/find-direct-logistics --skill find-direct-logistics
-```
-
-装完在助手里问一句「长沙到广州有哪几家专线」即可触发。
-
-### 方式 B：手动下载
+### 方式 A：下载 ZIP（**国内最稳，默认推荐**）
 
 1. 下载 <https://www.cha56.cc/logistics/find-direct-logistics.zip>（失败换镜像 <https://www.chahuoyun.cn/logistics/find-direct-logistics.zip>）
-2. 解压得到 `find-direct-logistics/` 目录（内含 `SKILL.md`、`scripts/`、`references/`、`templates/`）
+2. 解压得到 `find-direct-logistics/` 目录（内含 `SKILL.md`、`scripts/`、`references/`、`templates/`、`mcp/`）
 3. 整个目录放进技能目录
 
 **通用落点**：`~/.agents/skills/find-direct-logistics/`（Kimi Code、Qwen Code、DeepSeek Code 都认），项目级 `.agents/skills/find-direct-logistics/`。
 其余平台（豆包桌面版、千问办公、OpenClaw、Qoder、文心快码、CodeBuddy 等）的专属目录见 `find-direct-logistics/references/platforms.md`。
 
 > 要求：Node 18+（脚本用内置 `fetch`，无第三方依赖）。不能跑命令的平台走「纯对话模式」，见 `references/platforms.md`。
+
+### 方式 B：skills CLI
+
+```bash
+npx skills add yanfon2023/find-direct-logistics --skill find-direct-logistics
+```
+
+一条命令搞定，还能跟着版本更新；需要能访问 GitHub 与 npm，国内可能偏慢。
+
+### 方式 C：挂成通用 MCP（可选，不用重装）
+
+见下方「MCP」一节——装好之后把同一个目录里的 `mcp/server.mjs` 挂到 MCP 客户端即可，**不是另一种安装，是多挂一层进程**。
+
+### 哪个平台支持哪种接入
+
+`find-direct-logistics/references/platforms.md` 里有逐平台的「技能目录 / MCP 客户端」对照表（2026-12 核实）：Qwen Code、Kimi Code、Qoder、DeepSeek Code、CodeBuddy、OpenClaw、WorkBuddy 两种都支持；千问办公、豆包桌面版、腾讯元宝目前只支持技能接入。
 
 ## API Key
 

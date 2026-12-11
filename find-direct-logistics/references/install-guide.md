@@ -1,19 +1,31 @@
 # 装进 AI Agent：支持哪些工具、怎么装
 
 技能包技术标识 `find-direct-logistics`，装完在助手里显示为**「找直达物流」**（不是「找直达专线」）。
-包是纯文件：SKILL.md + scripts/ + references/ + templates/，跑脚本需要 Node 18+，不需要装依赖、不需要数据库。
+包是纯文件：SKILL.md + scripts/ + references/ + templates/ + mcp/（通用 MCP Server），跑脚本需要 Node 18+，不需要装依赖、不需要数据库。
 
 ## 一键安装提示词（整段发给你的助手即可）
 
 ```
 帮我把查56「找直达物流」技能装上：
 1) 下载 https://www.cha56.cc/logistics/find-direct-logistics.zip（失败就换 https://www.chahuoyun.cn/logistics/find-direct-logistics.zip）
-2) 解压，得到 find-direct-logistics/ 目录（内含 SKILL.md、scripts/、references/、templates/）
+2) 解压，得到 find-direct-logistics/ 目录（内含 SKILL.md、scripts/、references/、templates/、mcp/）
 3) 把整个 find-direct-logistics 目录放进你的技能目录：优先 ~/.agents/skills/find-direct-logistics/，没有就用你平台默认的技能目录
 4) 自检：SKILL.md 的 frontmatter 里有 name: find-direct-logistics 与 description；scripts/route-query.mjs 存在；node --version 不低于 18
-5) 试跑一次：node scripts/route-query.mjs --start 长沙 --end 广州
+5) 试跑一次：node scripts/route-query.mjs --start 长沙 --end 广州（--start 可以省略，默认按长沙发出查）
 6) 完成后告诉我装到了哪个目录、试跑结果是什么
+7)（可选）要挂成通用 MCP 客户端的话，跟我说一句「顺便给我 MCP 配置」，我把 mcp/server.mjs 的挂法写出来
 ```
+
+## 三种安装方式，怎么选
+
+| 方式 | 适合谁 | 怎么做 | 前提 |
+| --- | --- | --- | --- |
+| ① 一键安装提示词（**默认推荐**） | 只想快点用起来 | 把上面那段提示词整段发给你的助手 | 能访问 www.cha56.cc |
+| ② 直接下 ZIP | 千问办公这类「上传 ZIP」的平台 | <https://www.cha56.cc/logistics/find-direct-logistics.zip>，顶层目录名必须等于技能名 | 同上 |
+| ③ skills CLI | 已经在用支持 npx 的客户端 | `npx skills add yanfon2023/find-direct-logistics --skill find-direct-logistics` | 要能访问 GitHub 与 npm，国内可能慢 |
+| ④ 通用 MCP | 想在 Claude Desktop / Cursor / Qwen Code / opencode 等 MCP 客户端里用 | `node <安装目录>/mcp/server.mjs`，见下方「MCP」一节 | Node 18+ |
+
+**怎么选**：国内用户走 ① / ② —— 不依赖 GitHub 和 npm，最稳；能连 GitHub 的用 ③ 一条命令搞定，还能跟着版本更新；要在 MCP 客户端里用就再加 ④。① / ② / ③ 装出来的是**同一份目录**，④ 只是多挂一个进程，**互不冲突，可以一起用**。
 
 ## 各平台装法
 
