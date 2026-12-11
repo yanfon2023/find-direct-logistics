@@ -1,6 +1,6 @@
 ---
 name: find-direct-logistics
-version: 1.5.0
+version: 1.5.1
 displayNames:
   zh-Hans: 找直达物流
 description: |
@@ -194,7 +194,7 @@ node scripts\route-query.mjs --start 长沙 --end 广州
 - 想看中转线路 → 加 `--all`。
 - **默认只给普货线路**：冷链线路（❄️ 冷链专线）不混在普货列表里；普货列表会在「怎么用」里提示「本线路另有 N 条冷链线路」。用户说「看冷链」→ 加 `--cargo-type 冷链` 重跑，只贴冷链列表（`--cargo-type all` 才两类都给）。
 - **输出照抄脚本原文，不许表格化**；每条线路必须带收货地址与到货地址（见上方「输出红线」）。
-- **线路 ID（`track_id`）是对外线路号，不是库内主键**：自营线路 = 真实主键 +888888（6 个 8），运单来源线路 = 真实主键 +88888888（8 个 8），两种来源靠末位区分。**不要拿它反推库内 id，也不要当运单号用**（官方文档 v1.3.0 只写了 +888888，漏了 8 个 8 那一支）。
+- **线路 ID（`track_id`）是对外线路号，不是库内主键**：自营线路 = 真实主键 +888888（6 个 8），运单来源线路 = 真实主键 +88888888（8 个 8），两种来源靠末位区分。**不要拿它反推库内 id，也不要当运单号用**（线上 v1.4.5 已同时写明两种偏移变体）。
 - 全国任意城市对都能查，查不到才回「没有登记」。
 
 ### ② 运价查询 —— 分区县参考价 / 整车包车
@@ -243,7 +243,7 @@ node scripts\lead-submit.mjs --phone 13900002222 --start 长沙市 --end 广州�
 - 要上门提货加 `--pickup --sender-address "详细地址" --pickup-time "2026-12-12 09:00"`；要送货上门加 `--delivery --receiver-address "详细地址"`（可再带 `--receiver-phone`）。
 - 出发地**不限长沙**，全国都能发（后端 place 表覆盖 396 个地级市，没有长沙门槛）；平台按线路推送。
 - 登记成功就是成功，回执用后端原话（「已同步通知 N 家在线承运商」或「货源已登记，该线路暂无在营专线承运商，工作人员会尽快人工对接」），输出里再补一行说明。JSON 模型只带 `pushed_companies`，**不做「推送 / 人工」两种状态区分**。
-- **后端真实返回字段是 `dup` / `pool_id` / `pushed_companies`**（另附 `matched_carriers` / `handover` 供前端用）。官方文档 v1.3.0 写的 `lead_id` / `pushed` 与实现不符，脚本按实现取值、同时兼容文档写法。
+- **后端真实返回字段是 `dup` / `pool_id` / `pushed_companies`**（另附 `matched_carriers` / `handover` 供前端用）。脚本按实现取值、同时兼容旧文档的 `lead_id` / `pushed` 写法。
 
 ## 标准回复格式（脚本已生成，原样贴给用户）
 
@@ -281,7 +281,7 @@ node scripts\lead-submit.mjs --phone 13900002222 --start 长沙市 --end 广州�
 
 所有接口统一返回规范壳 `{code, msg, time, data}`，不再透传 `detail_json` 或内部字段。**只认壳里的字段，不要去猜内部结构。**
 
-完整字段表（运单 / 运价三种 mode / companyList / keyInfo / lead）见 `references/api-fields.md`——**该表已按线上实现逐条核对，并标出官方文档 v1.3.0 与实现不符的 6 处，取值以它为准**；**官方字段中英对照表**（各接口请求/返回字段 + 错误码）见 `references/field-map.md`；**真实返回样例**（专线 / 运价三种 mode / 运单 / 货源 / 各类报错）见 `templates/sample-responses.json`。后两个文件由 `update-skill.mjs` 随版本自动同步。
+完整字段表（运单 / 运价三种 mode / companyList / keyInfo / lead）见 `references/api-fields.md`——**该表已与线上接口说明 v1.4.5 逐条对齐，取值以它为准**；**字段中英对照表**（各接口请求/返回字段 + 错误码）见 `references/field-map.md`；**真实返回样例**（专线 / 运价三种 mode / 运单 / 货源 / 各类报错）见 `templates/sample-responses.json`。后两个文件由 `update-skill.mjs` 随版本自动同步。
 
 ## 接口分页模型（实测 2026-12-11）
 

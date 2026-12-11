@@ -228,7 +228,7 @@ if (!res.ok || body.code !== 200) {
 }
 const d = body.data || {};
 // 后端实现返回 dup / pool_id / pushed_companies（线上 3381、3492 行）；
-// 官方文档 v1.3.0 写的是 lead_id / pushed。两种都认，后端改口径或按文档实现都不失灵。
+// 旧版文档写过 lead_id / pushed。两种都认，后端改口径或按旧文档实现都不失灵。
 const dup = !!(d.dup ?? d.is_dup ?? false);
 const poolId = d.pool_id ?? d.lead_id ?? null;
 const pushed = Number(d.pushed_companies ?? d.pushed ?? d.matched_carriers ?? 0);

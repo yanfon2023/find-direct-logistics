@@ -152,24 +152,22 @@ echo json_encode([
 
 用接口时注意：接口返回的清单必须是**最新那一份**（发布后立刻能查到新版本），否则客户端会一直以为已是最新。
 
-## 7. 接口文档与实现的对齐清单（2026-12-11 核对）
+## 7. 接口文档与实现的对齐清单（2026-12-12 复核：v1.3.0 → v1.4.5 已全部对齐）
 
-官方接口文档 v1.3.0 有 6 处与线上真实实现对不上，**按文档接的客户端会取不到值或取错字段**。要改的是后台的 `Logistics.php` 里的 `guideSpec()` / `guideEndpoints()`（约 1286–1553 行）：
+v1.3.0 时代文档与线上实现有 6 处对不上，**后端已在 v1.4.5 全部修正**，线上 `guide?format=md` 现在与实现逐条一致：
 
-| # | 文档写法 | 真实实现 | 建议改法 |
-| --- | --- | --- | --- |
-| 1 | `track_id` = 真实主键 + 888888 | 自营线路 +888888，运单来源线路（`track_wb`）+**88888888**（2985–2992、3087–3088 行） | 文档补上第二个偏移量 |
-| 2 | lead 返回 `lead_id` / `pushed` | `dup` / `pool_id` / `pushed_companies`（+ `matched_carriers` / `handover`，3381、3492、1702–1703 行） | 按实现改字段名，并补 `dup` |
-| 3 | companyList 返回 `company_code` + `company_name` | `list[]{code, name, alias, type, company_id}` | 按实现改键名 |
-| 4 | waybill 入参只有 `bill_no` + `company_code` | 还支持 `company_name`（三级匹配，942 行） | 入参表补 `company_name` |
-| 5 | waybill 返回含 `available`、缺 `status`/`start_station` 等 | 没有 `available`；有 `company_code`/`status`/`start_station`/`end_station`/`goods_name`/`package_num`（1094–1104 行） | 按实现改返回表 |
-| 6 | 鉴权「也接受 query 参数 api_key」 | 只读 `HTTP_X_API_KEY`（1981 行），query 参数无效 | 删掉这句或先实现它 |
+| # | v1.3.0 的问题 | v1.4.5 现状 |
+| --- | --- | --- |
+| 1 | `track_id` 只写「真实主键 + 888888」 | 已补 `+88888888` 变体（运单来源线路） |
+| 2 | lead 返回写 `lead_id` / `pushed` | 已是 `pool_id` / `pushed_companies`，另含 `dup` / `matched_carriers` / `handover` |
+| 3 | companyList 写 `company_code` + `company_name` | 真实键名 `code` / `name`（另 `alias` / `type` / `company_id`） |
+| 4 | waybill 入参只有 `bill_no` + `company_code` | 已补 `company_name`（三级匹配自动解析编码） |
+| 5 | waybill 返回多写 `available`、漏 `status` 等 | 已删 `available`，已补 `company_code` / `status` / `start_station` / `end_station` / `goods_name` / `package_num` |
+| 6 | 鉴权只写请求头 | 已明确支持 `?api_key=`（但会进访问日志，仍建议走请求头） |
 
-另外两处待确认：
+**v1.4.5 新增**：`contact` 接口（单公司电话解锁）、两种 Key 形态（`route_and_contact` / `route_contact_unlock`）、`data.contact_mode` 字段、`result_list[].contact.full_phone_2` 备用号。
 
-- **附件版文档与线上 `guide?format=md` 不是同一份**：附件 522 行 / 15,159 字节，线上 503 行 / 15,454 字节，附件多出一段引言（给谁看 / 怎么拿最新版 / 更新规则），正文行内容一致。以哪份为准要统一，不要让两份同时挂着。
-
-技能侧已经按**真实实现**改好（见 `references/api-fields.md`），文档改完前，技能端的取值口径不受影响。
+> **维护要点**：后台改接口时，**文档与实现必须同一次提交**。改完 `Logistics.php` 的 `guideSpec()` / `guideEndpoints()`，务必重新导出线上 guide 并同步技能包 `references/field-map.md`、`templates/sample-responses.json`、`references/api-fields.md`，三处口径一致才算完成。详见 `K:\AI测价\技能与文档开发使用说明书.md`。
 
 ## 8. 与旧 Python 频道的关系
 

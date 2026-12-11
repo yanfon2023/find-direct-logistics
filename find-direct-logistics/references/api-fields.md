@@ -2,12 +2,11 @@
 
 所有接口统一返回规范壳 `{code, msg, time, data}`，不再透传 `detail_json` 或内部字段。**只认壳里的字段，不要去猜内部结构。**
 
-> ⚠️ 本表按**线上真实实现**逐条核对过（2026-12-11）。官方文档 v1.3.0 有 6 处与实现不符，已在下面用「⚠️ 文档差异」标出——**取值以本表为准**，不要照文档旧写法写代码。
+> ✅ 本表与**线上接口说明 v1.4.5**（`GET /api/logistics/guide?format=md`）逐条对齐（2026-12-12 复核）。v1.3.0 时代那 6 处与实现不符的差异，后端已在 1.4.5 全部修正；本表按现行口径写，取值以本表与线上文档为准。
 
 #### 鉴权
 
-- **只认请求头 `X-API-Key`**（线上读 `$_SERVER['HTTP_X_API_KEY']`）。
-- **不支持 `?api_key=xxx` 查询参数**。⚠️ 文档差异：官方文档 v1.3.0 第 15 行写「也接受 query 参数 api_key」，实现里没有这条，query 上带 Key 等于没带。
+- **请求头 `X-API-Key`**（线上读 `$_SERVER['HTTP_X_API_KEY']`）是推荐用法；**`?api_key=xxx` 查询参数自 1.4.5 起也支持**（后端 2026-12-11 补的），但 query 里的 Key 会进 Nginx 访问日志，正式接入仍建议走请求头。
 - 只读类接口（routeQuery / priceQuery / waybill / companyList）匿名可用，按 IP 限次；带 Key 额度更高，且只有 `route_and_contact` 权限才返回商家电话。
 
 #### 安全与只读边界（2026-12-12）
@@ -56,14 +55,14 @@
 | 自营线路（`track` 表） | 真实主键 **+ 888888**（6 个 8） | 末 6 位是 888888 |
 | 运单来源线路（`track_wb` 表） | 真实主键 **+ 88888888**（8 个 8） | 末 8 位是 88888888 |
 
-⚠️ 文档差异：官方文档 v1.3.0 第 78 行只写了「真实主键 + 888888」，**漏了 +88888888 变体**（线上代码 2985–2992 行、3087–3088 行两处分别生成）。拿到 `track_id` **不要反推库内 id**，也**不要当运单号**用。
+拿到 `track_id` **不要反推库内 id**，也**不要当运单号**用（线上 v1.4.5 已同时写明两种偏移变体）。
 
 #### 运单查询 `GET /api/logistics/waybill`
 
 **入参**：`bill_no`（必填）、`company_code`（可选）、`company_name`（可选）
 
 - `company_code` 与 `company_name` **二选一即可**；给 `company_name` 时后端做**三级匹配**（缓存展示名 → 清单名 → 别名 → 模糊），匹配不上返回 400「未找到承运公司「X」」。
-- ⚠️ 文档差异：官方文档 v1.3.0 第 157–159 行的入参表只有 `bill_no` + `company_code`，**漏了 `company_name`**——本技能正是靠 `company_name` 查轨迹的。
+- `company_name` 是本技能查轨迹的主路径（v1.4.5 已正式写进入参表）。
 
 | 状态 | 含义 |
 | --- | --- |
@@ -83,7 +82,7 @@
 | `data.trace_count` / `traces[]` | 轨迹条数 / 轨迹（**倒序**，电话分支机一律打码） |
 | `data.transfer` / `transfer_tracking` | 分流中转信息（仅有时出现） |
 
-⚠️ 文档差异：官方文档 v1.3.0 第 163–173 行的返回字段表**漏了** `company_code` / `status` / `start_station` / `end_station` / `goods_name` / `package_num`，并且**多写了一个不存在的 `available` 字段**。判断「查没查到」看 HTTP 状态码（404 = 没有登记），**不要去读 `available`**。
+判断「查没查到」看 **HTTP 状态码**（200 有轨迹 / 404 该公司名下无此单 / 400 参数或公司名不对），**不要去读 `available`**——运单接口返回体里没有这个字段（`available` 只存在于运价接口）。
 
 #### 运价查询 `GET /api/logistics/priceQuery?mode=truck|land|table`
 
@@ -105,13 +104,13 @@
 | `data.matched_carriers` | 命中承运商家数（与 `pushed_companies` 同值，供前端直接用） |
 | `data.handover` | `pushed` / `manual`——**内部标记，技能侧不对外区分两种结果** |
 
-⚠️ 文档差异：官方文档 v1.3.0 第 228–232 行写的返回字段是 `lead_id` / `pushed`，**实现里是 `pool_id` / `pushed_companies`**（线上 3381、3492 行），并且漏了 `dup`（重复提交标记）与 `matched_carriers` / `handover`（1702–1703 行补的）。技能脚本按实现取值，同时兼容文档写法。
+v1.4.5 的返回字段表已与实现对齐（`pool_id` / `pushed_companies` / `dup` / `matched_carriers` / `handover`）。技能脚本按实现取值，同时兼容旧文档的 `lead_id` / `pushed` 写法。
 
 #### 公司列表 `GET /api/logistics/companyList`
 
 `data.list[]` = `{code, name, alias, type, company_id}`（25 家，如 `sys_22` 长吉志联 / 长吉；`type` 是上游数据源类型，如 api / keppon / kuaidi100），`data.usage` 是使用说明。免鉴权。
 
-⚠️ 文档差异：官方文档 v1.3.0 第 194 行把这一项写成「公司列表：company_code + company_name」——**实现里没有这两个键**，真实键名是 `code` / `name`（另有 `alias` / `type` / `company_id`）。**取编码用 `code`，不是 `company_code`**；传给 waybill 的参数才叫 `company_code`。
+**取编码用 `code`，不是 `company_code`**；传给 waybill 的入参才叫 `company_code`。
 
 **`com_1008` 清单名是「金城速运」，但运单接口返回的公司名是「金城物流」，两个名都要能匹配。**
 
