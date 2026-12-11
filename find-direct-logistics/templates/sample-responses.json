@@ -1,0 +1,306 @@
+{
+  "_about": {
+    "version": "1.1.0",
+    "updated_at": "2026-12-11",
+    "note": "以下均为线上真实返回（个人信息已脱敏，金额与线路取自 2026-12-11 实测）。字段含义见 references/field-map.md。",
+    "shell": "{code, msg, time, data}，HTTP 状态码恒等于 code"
+  },
+
+  "health": {
+    "code": 200,
+    "msg": "logistics api ok",
+    "time": 1796925920,
+    "data": {
+      "api": "logistics",
+      "v": 2,
+      "db": true,
+      "quota_table": true,
+      "limits": { "routeQuery": { "anonymous_per_day": 20, "key_per_day": 40 } },
+      "actions": ["routeQuery", "priceQuery", "waybill", "companyList", "lead", "keyApply", "keyInfo", "devApply", "devOrder", "devUpload", "devStatus"]
+    }
+  },
+
+  "routeQuery_anonymous": {
+    "code": 200,
+    "msg": "success",
+    "time": 1796925921,
+    "data": {
+      "query_key": "长沙市-广州市",
+      "city_resolved": {
+        "start": { "input": "长沙", "level": "city", "city_id": 430100, "city_name": "长沙市", "parent_city_id": 0, "parent_city_name": "", "folded_from": "", "fallback_used": "" },
+        "end": { "input": "广州", "level": "city", "city_id": 440100, "city_name": "广州市", "parent_city_id": 440000, "parent_city_name": "广东省", "folded_from": "", "fallback_used": "" },
+        "fallback_chain": []
+      },
+      "is_allow_contact": false,
+      "cargo_type": "普货",
+      "result_list": [
+        {
+          "track_id": 11247,
+          "route_name": "长沙→广州专线",
+          "carrier_name": "立鑫物流",
+          "transit_type": "直达",
+          "transit_days": "1天",
+          "price_ref": { "heavy_price": "260", "heavy_unit": "元/吨", "light_price": "70", "light_unit": "元/方", "truck_price": "按车型与货量另计" },
+          "support_goods": ["普货"],
+          "cargo_type": "普货",
+          "pickup": "可协商",
+          "delivery": "可协商",
+          "delivery_area": "白云区",
+          "network": "长沙雨花 · 广州白云",
+          "remark": "",
+          "review": {
+            "count": 2,
+            "avg_rating": 4.5,
+            "items": [
+              { "content": "服务态度很好，价格实在", "rating": 5, "rating_text": "非常好", "nickname": "张*三", "waybill_no": "", "created_at": "2025-11-01 19:38:48" }
+            ],
+            "this_route": { "count": 1, "avg_rating": 5, "items": [ { "content": "服务态度很好，价格实在", "rating": 5, "rating_text": "非常好", "nickname": "张*三", "waybill_no": "", "created_at": "2025-11-01 19:38:48" } ] }
+          }
+        },
+        {
+          "track_id": 11253,
+          "route_name": "长沙→广州专线",
+          "carrier_name": "安达十八站",
+          "transit_type": "直达",
+          "transit_days": "1天",
+          "price_ref": { "heavy_price": "240", "heavy_unit": "元/吨", "light_price": "65", "light_unit": "元/方", "truck_price": "按车型与货量另计" },
+          "support_goods": ["普货"],
+          "cargo_type": "普货",
+          "pickup": "可协商",
+          "delivery": "可协商",
+          "delivery_area": "番禺区",
+          "network": "长沙雨花 · 广州番禺",
+          "remark": ""
+        }
+      ],
+      "page": { "offset": 0, "size": 10, "total": 40, "has_more": true, "window_seconds": 120, "next_at": "2026-12-11 02:05:21", "charged": 1 },
+      "summary": {
+        "carrier_count": 39,
+        "cargo_counts": { "普货": 40, "冷链": 1 },
+        "direct_count": 40,
+        "district_count": 12,
+        "districts": ["越秀区", "海珠区", "白云区"],
+        "price_range": { "min": 200, "max": 280, "unit": "元/吨", "band": "1000-5000kg" },
+        "transit_rule": "直达T+1，中转T+2",
+        "distance_km": 661.34,
+        "highway": "G4京港澳高速、G45大广高速",
+        "service_content": ["整车", "零担", "大件运输", "搬运装卸", "仓储配送"]
+      },
+      "risk": [],
+      "entitlement": "anonymous",
+      "reviewed_companies": 1,
+      "reviewed_routes": 1,
+      "quota": { "scope": "ip", "limit": 20, "used": 3, "remaining": 17, "day": "2026-12-11", "reset_at": "2026-12-12 00:00:00", "action": "routeQuery" }
+    }
+  },
+
+  "routeQuery_paid_billing": {
+    "_note": "付费开发者 Key 调用时 quota 换成计费结构，并用响应头 X-Quota-Scope=billing 透出",
+    "code": 200,
+    "msg": "success",
+    "time": 1796925930,
+    "data": {
+      "query_key": "长沙市-株洲市",
+      "quota": {
+        "scope": "billing",
+        "dev_id": 12,
+        "action": "routeQuery",
+        "billing_bucket": "trial",
+        "trial_left": 99,
+        "plan_type": "none",
+        "plan_used": 0,
+        "plan_limit": 10000,
+        "plan_expire_at": null,
+        "balance_milli": 0,
+        "balance_yuan": 0,
+        "reset_at": "2027-01-10 02:01:21",
+        "charged_milli": 0
+      }
+    }
+  },
+
+  "devOrder_create_topup": {
+    "_note": "充值额度包下单（全人工：线下转账后由后台「订单/入账 → 确认收款」入账；入账即 insert 一条 api_call_packs，1 年内有效）",
+    "code": 200,
+    "msg": "订单已创建",
+    "time": 1796925933,
+    "data": {
+      "order_no": "AP26121102081234",
+      "product": "topup_40k",
+      "amount_yuan": 5800,
+      "status": "pending",
+      "note": "请线下转账后联系平台客服，凭订单号人工确认开通；转账金额须与本单一致。"
+    }
+  },
+
+  "priceQuery_land": {
+    "_note": "零担落地分流（免登录）；计费重量=max(1200kg, 2m³×333)=1200kg；重货 100 元/吨×1.2 吨=120 元",
+    "code": 200,
+    "msg": "success",
+    "time": 1796925936,
+    "data": {
+      "available": true,
+      "transit": {
+        "label": "按重货计",
+        "amount": "120.00",
+        "unit_price": "100.00",
+        "unit": "元/吨",
+        "unit_price_light": "30.00",
+        "light_unit": "元/方",
+        "chargeable_weight": 1200,
+        "min_charge": "5.00"
+      }
+    }
+  },
+
+  "priceQuery_land_with_delivery": {
+    "_note": "type=0 送货上门时追加 delivery（元/趟，按区县→乡镇扣档）",
+    "data": {
+      "available": true,
+      "transit": { "label": "按重货计", "amount": "120.00", "unit_price": "100.00", "unit": "元/吨", "unit_price_light": "30.00", "light_unit": "元/方", "chargeable_weight": 1200, "min_charge": "5.00" },
+      "delivery": { "route": "荷塘区 → 某某街道", "amount": "60.00", "unit": "元/趟", "handover": "中心送货" }
+    }
+  },
+
+  "priceQuery_table": {
+    "_note": "分区县四档表口径；长沙→南宁 3m³ 泡货 → 计费重量 1000kg，落 1000-5000kg 档",
+    "code": 200,
+    "msg": "success",
+    "time": 1796925940,
+    "data": {
+      "query_key": "长沙市-南宁市",
+      "chargeable_weight": 1000,
+      "band": "1000-5000kg",
+      "unit_price": "280.00",
+      "unit": "元/吨",
+      "total_price": "280.00",
+      "min_charge": 15,
+      "delivery_days": 3,
+      "district_list": [
+        { "district": "兴宁区", "price": "280.00", "unit": "元/吨" },
+        { "district": "青秀区", "price": "280.00", "unit": "元/吨" }
+      ],
+      "price_basis": "分区县四档报价表（元/吨）",
+      "risk": [],
+      "disclaimer": "价格随货量、淡旺季浮动，以专线实时报价为准"
+    }
+  },
+
+  "priceQuery_truck": {
+    "_note": "整车包车，总价按趟（不是元/吨）",
+    "code": 200,
+    "msg": "success",
+    "time": 1796925928,
+    "data": {
+      "available": true,
+      "vehicle": "4.2米·4吨",
+      "estimate": "2188.60",
+      "km": 706,
+      "size": "4.2×2.1×2.5m",
+      "eta": "1天（24小时）",
+      "unit": "元/趟"
+    }
+  },
+
+  "priceQuery_not_available": {
+    "_note": "非长沙出发 / 无该区县数据时的统一降级",
+    "code": 200,
+    "msg": "暂无到达 白云区 的中转费数据",
+    "time": 1796925929,
+    "data": { "available": false, "msg": "暂无到达 白云区 的中转费数据" }
+  },
+
+  "waybill": {
+    "_note": "运单轨迹时间倒序；电话恒脱敏，有 Key 也不还原；长吉志联这类平台型承运商轨迹在 detail_json.route[]，已归一进 traces",
+    "code": 200,
+    "msg": "success",
+    "time": 1796925931,
+    "data": {
+      "company_code": "com_1008",
+      "company_name": "金城物流",
+      "bill_no": "LD3956302",
+      "status": "自提签收",
+      "start_station": "长沙娄底总部",
+      "end_station": "娄底",
+      "goods_name": "编织",
+      "package_num": 3,
+      "sender": "戴立群",
+      "sender_phone": "151****1202",
+      "receiver": "老板",
+      "receiver_phone": "151****1202",
+      "from_cache": true,
+      "query_time": "2026-12-10 23:59:51",
+      "trace_count": 1,
+      "traces": [
+        { "time": "2026-12-03 17:35:26", "context": "已签收,签收人【老板】", "location": "", "status": "", "operator": "", "branch": "", "branch_phone": "***" }
+      ]
+    }
+  },
+
+  "companyList": {
+    "code": 200,
+    "msg": "success",
+    "time": 1796925932,
+    "data": {
+      "list": [
+        { "code": "sys_9", "name": "安得物流", "alias": "安得", "type": "api", "company_id": 0 },
+        { "code": "sys_1", "name": "德坤物流", "alias": "德坤", "type": "html", "company_id": 1226 },
+        { "code": "com_1008", "name": "金城速运", "alias": "金城", "type": "api", "company_id": 1008 }
+      ],
+      "usage": "查询运单时将 company_code 传入 waybill 接口；运单号无承运公司记录时须显式传入"
+    }
+  },
+
+  "lead_pushed": {
+    "_note": "该线路有在营承运商 → 已逐家写入销售会话；字段值示例",
+    "code": 200,
+    "msg": "货源已登记",
+    "time": 1796925935,
+    "data": { "dup": false, "pool_id": 10231, "pushed_companies": 6, "matched_carriers": 6, "handover": "pushed" }
+  },
+
+  "lead_manual": {
+    "_note": "该线路暂无在营专线 → 转人工对接",
+    "code": 200,
+    "msg": "货源已登记",
+    "time": 1796925936,
+    "data": { "dup": false, "pool_id": 10232, "pushed_companies": 0, "matched_carriers": 0, "handover": "manual" }
+  },
+
+  "lead_duplicate": {
+    "code": 200,
+    "msg": "已收到，请耐心等待",
+    "time": 1796925937,
+    "data": { "dup": true, "pool_id": 10231, "pushed_companies": 0, "matched_carriers": 0, "handover": "manual" }
+  },
+
+  "error_quota_429": {
+    "code": 429,
+    "msg": "今日专线查询额度已用完（20/20），明天 0 点恢复；申请 API Key 可提到 40 次/天",
+    "time": 1796925938,
+    "data": { "quota": { "scope": "ip", "limit": 20, "used": 20, "remaining": 0, "day": "2026-12-11", "reset_at": "2026-12-12 00:00:00", "action": "routeQuery", "over": true } }
+  },
+
+  "error_billing_402": {
+    "code": 402,
+    "msg": "调用额度已用尽：试用/套餐/余额均不可用，请充值或联系客服",
+    "time": 1796925939,
+    "data": {
+      "billing": { "scope": "billing", "dev_id": 12, "action": "routeQuery", "billing_bucket": "exhausted", "trial_left": 0, "plan_type": "monthly", "plan_used": 10000, "plan_limit": 10000, "plan_expire_at": "2027-01-10 02:01:21", "balance_milli": 0, "balance_yuan": 0, "reset_at": "2027-01-10 02:01:21" }
+    }
+  },
+
+  "error_waybill_404": {
+    "code": 404,
+    "msg": "未查到该运单，请核对单号或联系承运商",
+    "time": 1796925941,
+    "data": []
+  },
+
+  "error_city_400": {
+    "code": 400,
+    "msg": "城市名称无法识别，请填写地级市或区县名，如 长沙 / 长沙市 / 平江",
+    "time": 1796925942,
+    "data": []
+  }
+}

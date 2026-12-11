@@ -1,0 +1,269 @@
+{
+  "skill_name": "find-direct-logistics",
+  "version": "1.3.1",
+  "update": {
+    "manifest_url": "https://www.cha56.cc/logistics/skill/find-direct-logistics/latest.json",
+    "mirror_manifest_url": "https://www.chahuoyun.cn/logistics/skill/find-direct-logistics/latest.json",
+    "zip_url": "https://www.cha56.cc/logistics/find-direct-logistics.zip",
+    "mirror_zip_url": "https://www.chahuoyun.cn/logistics/find-direct-logistics.zip",
+    "field_map_url": "https://www.cha56.cc/logistics/skill/field-map.md",
+    "sample_responses_url": "https://www.cha56.cc/logistics/skill/sample-responses.json",
+    "sync_paths": [
+      "references/field-map.md",
+      "templates/sample-responses.json"
+    ],
+    "check_interval_hours": 24,
+    "last_checked": "2026-12-11 03:30:52",
+    "last_applied": {
+      "version": "1.2.5",
+      "sha256": "c7323c092e6a5bc8241d954d5e097b860ee1854b617ea2d388a830961a0fb46a",
+      "released_at": "2026-12-11",
+      "applied_at": "2026-12-11 03:30:52",
+      "package_url": "https://www.cha56.cc/logistics/find-direct-logistics.zip",
+      "synced": [
+        "front-end-demo.html",
+        "references/api-fields.md",
+        "references/field-map.md",
+        "references/formulas.md",
+        "references/install-guide.md",
+        "references/output-format.md",
+        "references/platforms.md",
+        "references/release-spec.md",
+        "scripts/address-update.mjs",
+        "scripts/fmt.mjs",
+        "scripts/lead-submit.mjs",
+        "scripts/package-skill.mjs",
+        "scripts/price-query.mjs",
+        "scripts/route-query.mjs",
+        "scripts/setup-key.mjs",
+        "scripts/update-skill.mjs",
+        "scripts/updater.mjs",
+        "scripts/waybill-query.mjs",
+        "scripts/zip.mjs",
+        "SKILL.md",
+        "templates/sample-responses.json"
+      ]
+    }
+  },
+  "base_url": "https://www.cha56.cc/api/logistics/routeQuery",
+  "price_url": "https://www.cha56.cc/api/logistics/priceQuery",
+  "waybill_url": "https://www.cha56.cc/api/logistics/waybill",
+  "lead_url": "https://www.cha56.cc/api/logistics/lead",
+  "api_key": "",
+  "display_size": 3,
+  "scope": {
+    "hub_districts": [
+      "长沙县",
+      "望城区",
+      "宁乡市",
+      "浏阳市",
+      "雨花区",
+      "岳麓区",
+      "芙蓉区",
+      "开福区",
+      "天心区",
+      "星沙"
+    ],
+    "national_route_platforms": [
+      "德坤物流",
+      "聚盟共建"
+    ],
+    "express_carriers": [
+      "跨越速运",
+      "百世快运",
+      "壹米滴答",
+      "韵达快运",
+      "中通快运",
+      "安能物流",
+      "顺心捷达"
+    ],
+    "company_registry": {
+      "sys_9": "安得物流",
+      "sys_8": "安能物流",
+      "sys_7": "百世快运",
+      "sys_1": "德坤物流",
+      "com_1225": "鼎昊物流",
+      "sys_17": "冬林快运",
+      "com_1232": "富香物流",
+      "sys_14": "合创速达",
+      "com_1008": "金城物流",
+      "sys_3": "聚盟共建",
+      "com_761": "凯邦物流",
+      "com_834": "凯明物流",
+      "sys_11": "跨越速运",
+      "sys_10": "联昊通速递",
+      "sys_4": "融辉物流",
+      "com_1088": "三马物流",
+      "sys_16": "三志物流",
+      "com_1196": "商海镖局",
+      "sys_6": "顺心捷达",
+      "sys_12": "壹米滴答",
+      "sys_20": "蚁链物流",
+      "sys_13": "韵达快运",
+      "sys_22": "长吉志联",
+      "sys_5": "中通快运",
+      "sys_23": "中通冷链"
+    },
+    "notes": "company_catalog / company_registry 来自后端 GET /api/logistics/companyList（免鉴权，25 家，返回结构 data.list[] = {code,name,alias,type}，另有 data.usage）。com_1008 清单名「金城速运」但运单接口返回「金城物流」，两个名都要能匹配——后端 company_name 找不到时，waybill-query.mjs 会用本地清单兜底映射成 company_code 重试一次。后端 waybill 已支持 company_name（精确→别名→模糊三级匹配），技能把公司名交给后端解析，不再本地猜编码。专线价格口径：后端已统一到 summary.price_range（min/max + unit + band），线路自身 price_ref 有值时一并作明细展示。",
+    "company_catalog": [
+      {
+        "code": "sys_9",
+        "name": "安得物流",
+        "alias": "安得",
+        "type": "api"
+      },
+      {
+        "code": "sys_8",
+        "name": "安能物流",
+        "alias": "安能",
+        "type": "kuaidi100"
+      },
+      {
+        "code": "sys_7",
+        "name": "百世快运",
+        "alias": "百世",
+        "type": "kuaidi100"
+      },
+      {
+        "code": "sys_1",
+        "name": "德坤物流",
+        "alias": "德坤",
+        "type": "html"
+      },
+      {
+        "code": "com_1225",
+        "name": "鼎昊物流",
+        "alias": "萧江",
+        "type": "tms568"
+      },
+      {
+        "code": "sys_17",
+        "name": "冬林快运",
+        "alias": "冬林",
+        "type": "html"
+      },
+      {
+        "code": "com_1232",
+        "name": "富香物流",
+        "alias": "",
+        "type": "keppon"
+      },
+      {
+        "code": "sys_14",
+        "name": "合创速达",
+        "alias": "合创",
+        "type": "lanqiao"
+      },
+      {
+        "code": "com_1008",
+        "name": "金城速运",
+        "alias": "",
+        "type": "keppon"
+      },
+      {
+        "code": "sys_3",
+        "name": "聚盟共建",
+        "alias": "聚盟",
+        "type": "api"
+      },
+      {
+        "code": "com_761",
+        "name": "凯邦物流",
+        "alias": "凯邦",
+        "type": "lanqiao"
+      },
+      {
+        "code": "com_834",
+        "name": "凯明物流",
+        "alias": "凯明",
+        "type": "lanqiao"
+      },
+      {
+        "code": "sys_11",
+        "name": "跨越速运",
+        "alias": "跨越",
+        "type": "kuaidi100"
+      },
+      {
+        "code": "sys_10",
+        "name": "联昊通速递",
+        "alias": "联昊通",
+        "type": "api"
+      },
+      {
+        "code": "sys_4",
+        "name": "融辉物流",
+        "alias": "融辉",
+        "type": "api"
+      },
+      {
+        "code": "com_1088",
+        "name": "三马物流",
+        "alias": "三马",
+        "type": "lanqiao"
+      },
+      {
+        "code": "sys_16",
+        "name": "三志物流",
+        "alias": "三志",
+        "type": "api"
+      },
+      {
+        "code": "com_1196",
+        "name": "商海镖局",
+        "alias": "商海镖局",
+        "type": "lanqiao"
+      },
+      {
+        "code": "sys_6",
+        "name": "顺心捷达",
+        "alias": "顺心",
+        "type": "kuaidi100"
+      },
+      {
+        "code": "sys_12",
+        "name": "壹米滴答",
+        "alias": "壹米",
+        "type": "kuaidi100"
+      },
+      {
+        "code": "sys_20",
+        "name": "蚁链物流",
+        "alias": "蚁链",
+        "type": "yilian"
+      },
+      {
+        "code": "sys_13",
+        "name": "韵达快运",
+        "alias": "韵达",
+        "type": "kuaidi100"
+      },
+      {
+        "code": "sys_22",
+        "name": "长吉志联",
+        "alias": "长吉",
+        "type": "changji"
+      },
+      {
+        "code": "sys_5",
+        "name": "中通快运",
+        "alias": "中通",
+        "type": "kuaidi100"
+      },
+      {
+        "code": "sys_23",
+        "name": "中通冷链",
+        "alias": "中通冷链",
+        "type": "kuaidi100"
+      }
+    ]
+  },
+  "key_info_url": "https://www.cha56.cc/api/logistics/keyInfo",
+  "cache_ttl_minutes": 30,
+  "address_update_url": "https://www.cha56.cc/api/logistics/addressUpdate",
+  "address_update_fields": {
+    "track_id": "track_id",
+    "start_address": "start_address",
+    "end_address": "end_address"
+  }
+}

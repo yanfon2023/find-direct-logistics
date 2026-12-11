@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>物流查询结果 · 小红书体前端展示</title>
+<style>
+  :root { --pink:#ff2e4d; --ink:#1f1f1f; --muted:#8a8a8a; --line:#f0f0f0; --bg:#f7f7f8; --card:#fff; --soft:#fff5f6; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:20px 14px 60px; background:var(--bg); color:var(--ink);
+    font:15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif; }
+  .wrap { max-width:720px; margin:0 auto; }
+  .head { background:var(--card); border-radius:16px; padding:20px 18px; margin-bottom:14px; }
+  .head h1 { font-size:19px; margin:0 0 6px; }
+  .head .meta { color:var(--muted); font-size:13px; }
+  .bar { height:5px; background:var(--line); border-radius:4px; overflow:hidden; margin:12px 0 6px; }
+  .bar > i { display:block; height:100%; background:var(--pink); }
+  .notice { background:#fff7e6; border:1px solid #ffe0a3; color:#a35b00; border-radius:12px; padding:10px 12px; margin:12px 0; font-size:14px; }
+  .route { background:var(--card); border-radius:16px; padding:16px 16px 10px; margin-bottom:12px; }
+  .route .name { font-size:17px; font-weight:700; }
+  .route .row { font-size:14.5px; color:#333; }
+  .route .row b { color:var(--pink); }
+  .tag { display:inline-block; font-size:12px; border-radius:20px; padding:1px 9px; background:var(--soft); color:var(--pink); margin-left:6px; }
+  .sec { background:var(--card); border-radius:16px; padding:16px 18px; margin-bottom:14px; }
+  .sec h2 { font-size:15px; margin:0 0 10px; }
+  .sec .line { font-size:14px; color:#444; margin:4px 0; }
+  .sec code { background:var(--soft); color:var(--pink); padding:1px 6px; border-radius:6px; font-size:13px; }
+  .sec a { color:var(--pink); }
+  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:10px; }
+  .grid div { background:var(--soft); border-radius:10px; padding:8px 10px; font-size:13px; }
+  .grid div b { display:block; font-size:16px; color:var(--pink); }
+  .plain { white-space:pre-wrap; font:14px/1.85 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif; }
+  details { background:var(--card); border-radius:14px; padding:12px 16px; margin-bottom:12px; }
+  summary { cursor:pointer; font-weight:600; font-size:14px; }
+  textarea { width:100%; min-height:140px; margin-top:10px; padding:10px; font:12px/1.5 ui-monospace,Consolas,monospace; border:1px solid var(--line); border-radius:10px; }
+  .btns { display:flex; gap:10px; margin-top:10px; }
+  button { border:0; border-radius:10px; padding:9px 18px; cursor:pointer; background:var(--pink); color:#fff; font-size:14px; }
+  button.ghost { background:#fff; color:var(--pink); border:1px solid var(--pink); }
+  .err { color:#d9203f; font-size:13px; margin-top:8px; }
+  .hint { color:var(--muted); font-size:13px; }
+  .kv { font-size:13.5px; color:#444; }
+  .none { background:#fff5f6; border:1px solid #ffd7dc; border-radius:14px; padding:14px 16px; margin:6px 0; }
+  .none h3 { margin:0 0 6px; font-size:15px; color:var(--pink); }
+  .none .line { font-size:13.5px; color:#555; margin:3px 0; }
+  .none .reasons { margin-top:8px; font-size:12.5px; color:var(--muted); }
+  .tabs { display:flex; gap:8px; margin:0 0 14px; flex-wrap:wrap; }
+  .tabs button { background:#fff; color:#444; border:1px solid var(--line); }
+  .tabs button.on { background:var(--pink); color:#fff; border-color:var(--pink); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <details class="sec" open>
+    <summary>🚀 第一次用？先看这里</summary>
+    <div class="line">① <b>取 Key</b>：打开 <a href="https://www.cha56.cc/logistics/" target="_blank" rel="noopener">cha56.cc/logistics</a> → 微信扫码登录 → 账号绑定手机号 → 点「生成 Key」。</div>
+    <div class="line">　　Key <b>明文只显示一次</b>，新发的是 <b>cha56_</b> 开头（旧的 lq_ 仍有效）。</div>
+    <div class="line">② <b>装进技能</b>：把 Key 发给助手，助手跑 <code>node scripts\setup-key.mjs --key-stdin</code> 写入 <code>config.json</code> 并校验，验不过不会写。</div>
+    <div class="line">③ <b>开始用</b>：说「查一下长沙到广州的专线」即可。四个动作：专线 / 运价 / 运单 / 货源。</div>
+    <div class="line">⚠️ 自助注册的 Key 默认 <b>route_only</b>：能查线路，<b>没有商家电话</b>；要电话需在注册页提交合作申请。</div>
+    <div class="line">🔑 没 Key 也能查（按 IP：专线 20/天、运价与运单 80/天），但同样<b>不返回电话</b>。</div>
+  </details>
+  <div class="tabs" id="tabs"></div>
+  <div id="view"></div>
+  <details><summary>📄 纯文字版</summary><div class="plain" id="plain"></div></details>
+  <details>
+    <summary>🧪 粘贴 JSON 重新渲染</summary>
+    <textarea id="raw" spellcheck="false"></textarea>
+    <div class="btns"><button id="render">渲染</button><button class="ghost" id="copy">复制 JSON</button></div>
+    <div class="err" id="err"></div>
+  </details>
+</div>
+<script>
+var DATA = {
+  route: {"registered":true,"anonymous":false,"title":"长沙市—广州市 物流专线","batch":{"from":36,"to":38,"total":40,"size":3,"window_size":5,"window_remaining":2,"has_more":false,"next_at":"2026-12-11 01:56:51"},"routes":[{"no":36,"track_id":90692200,"company":"湖南安快供应链","price_text":"200~280 元/吨","price_total_text":"重货 240~336 元","price_total":{"heavy":"240","light":null,"weight_kg":1200,"volume_m3":null},"transit_text":"以物流公司运输时效为准（直达）","price":{"heavy":null,"heavy_unit":"元/吨","light":null,"light_unit":"元/方","truck":"根据货物重量体积异形情况报价"},"transit":{"days":"以物流公司运输时效为准","type":"直达"},"pickup_address":"长沙县黄兴镇湖南物流总部14栋107-108号","delivery_address":"广州白云区太和镇锦邦货运市场","start_address_raw":"长沙县黄兴镇湖南物流总部14栋107-108号","end_address_raw":"广州白云区太和镇锦邦货运市场","delivery_area":"","phone":"18008445253"},{"no":37,"track_id":90692187,"company":"长沙远华物流","price_text":"200~280 元/吨","price_total_text":"重货 240~336 元","price_total":{"heavy":"240","light":null,"weight_kg":1200,"volume_m3":null},"transit_text":"以物流公司运输时效为准（直达）","price":{"heavy":null,"heavy_unit":"元/吨","light":null,"light_unit":"元/方","truck":"根据货物重量体积异形情况报价"},"transit":{"days":"以物流公司运输时效为准","type":"直达"},"pickup_address":"长沙县榔梨镇梨江物流园A2栋25-26号门面","delivery_address":"广州白云区广庆隆物流园A3栋31-32档","start_address_raw":"长沙县榔梨镇梨江物流园A2栋25-26号门面","end_address_raw":"广州白云区广庆隆物流园A3栋31-32档","delivery_area":"","phone":"15874274246"},{"no":38,"track_id":90692179,"company":"长沙华人物流","price_text":"200~280 元/吨","price_total_text":"重货 240~336 元","price_total":{"heavy":"240","light":null,"weight_kg":1200,"volume_m3":null},"transit_text":"以物流公司运输时效为准（直达）","price":{"heavy":null,"heavy_unit":"元/吨","light":null,"light_unit":"元/方","truck":"根据货物重量体积异形情况报价"},"transit":{"days":"以物流公司运输时效为准","type":"直达"},"pickup_address":"长沙县榔梨镇鑫创安智慧物流园19栋","delivery_address":"广州荔湾区荔湾人民桥底联达物流左边","start_address_raw":"长沙县榔梨镇鑫创安智慧物流园19栋","end_address_raw":"广州荔湾区荔湾人民桥底联达物流左边","delivery_area":"","phone":"13297484888"}],"summary":{"carriers":39,"route_count":40,"districts":["从化市","南沙区","增城市","天河区","海珠区","番禺区","白云区","花都区","荔湾区","萝岗区","越秀区","黄埔区"],"district_source":"summary.districts","direct_count":5,"mid_count":0,"kind":"直达","distance_km":661.34,"highway":"G4京港澳高速、G45大广高速","service_content":["整车","零担","大件运输","搬家搬厂","回程车","仓储配送"],"price_range":{"heavy":null,"light":null,"scope":"本批线路"},"unified_price":{"min":"200","max":"280","unit":"元/吨","band":"1000-5000kg"},"transit_rule":"直达T+1，中转T+2，偏远地区T+4","transit_days":null},"notice":"","text":"🚚 长沙市 → 广州市 物流专线\n📌 第 36-38 条 ｜ 共 40 条 ｜ 直达线路 ｜ 本次展示 3 条\n\n📦 货量：1200kg ｜ 20 件\n\n🧮 按 1200kg（1.2 吨）算，本批重货参考总价 240~336 元\n\n✨ 下面这 3 条线路，可以直接打电话问价～\n━━━━━━━━━━━━━━━━━━━━━━\n\n36. 湖南安快供应链\n　💰 200~280 元/吨\n　🧮 重货 240~336 元（按 1200kg 算）\n　⏱️ 以物流公司运输时效为准（直达）\n　📥 收货地址：长沙县黄兴镇湖南物流总部14栋107-108号\n　📮 到货地址：广州白云区太和镇锦邦货运市场\n　📞 电话：18008445253\n\n37. 长沙远华物流\n　💰 200~280 元/吨\n　🧮 重货 240~336 元（按 1200kg 算）\n　⏱️ 以物流公司运输时效为准（直达）\n　📥 收货地址：长沙县榔梨镇梨江物流园A2栋25-26号门面\n　📮 到货地址：广州白云区广庆隆物流园A3栋31-32档\n　📞 电话：15874274246\n\n38. 长沙华人物流\n　💰 200~280 元/吨\n　🧮 重货 240~336 元（按 1200kg 算）\n　⏱️ 以物流公司运输时效为准（直达）\n　📥 收货地址：长沙县榔梨镇鑫创安智慧物流园19栋\n　📮 到货地址：广州荔湾区荔湾人民桥底联达物流左边\n　📞 电话：13297484888\n\n━━━━━━━━━━━━━━━━━━━━━━\n📝 线路说明\n　📮 广州市派送区域：从化市、南沙区、增城市、天河区、海珠区、番禺区、白云区、花都区、荔湾区、萝岗区、越秀区、黄埔区\n　🛣️ 里程高速：约 661 公里，走 G4京港澳高速、G45大广高速\n　💡 发货企业可以从服务范围、运输价格、运输时效、服务内容等方面对比，选择合适自己的物流方案。\n　🧭 服务范围：长沙市发货网点覆盖 39 家承运商、40 条在营线路；广州市派送覆盖 12 个区县；15个立方或5吨以上货物免费送货；可上门取货，也可自送网点。\n　💰 运输价格：本线路统一参考价 200~280 元/吨（1000-5000kg 档）；整车运费按车型与货量另计，随季节与货物规格略有浮动，准确报价请联系网点。\n　⏱️ 运输时效：直达T+1，中转T+2，偏远地区T+4，实际运输时效以物流公司为准；具体时间可能因运输距离、货物类型与季节等因素而有所不同。\n　📦 服务内容：整车、零担、大件运输、搬家搬厂、回程车、仓储配送等。\n　🚛 常用车型：4.2m、6.2m、6.8m、8.7m、9.6m、13m、13.75m、17.5m、高栏车、厢式货车、平板车等不同规格车辆\n　🔄 服务流程：电话预约 → 定价 → 上门提货/自送 → 起运地物流站 → 目的地物流站 → 送货上门/自提 → 验货签收。\n　📌 说明：途经高速、服务内容与常用车型等补充信息参考公开线路数据；运价与覆盖区域以本页在营网点为准，运输时效以物流公司为准。\n\n━━━━━━━━━━━━━━━━━━━━━━\n💡 怎么用\n　1️⃣ 本批还剩 2 条，回复「下一批」我直接从本批接着展示（不消耗配额）。\n　2️⃣ 换城市对或补货量：直接说，例如「湘乡到潮州，3 吨」；要看中转线路就说「含中转」。\n　3️⃣ 运价为参考口径，随货量与季节浮动，准确报价请联系网点确认；运输时效以物流公司为准。\n　4️⃣ 本次查询占用 1 次接口配额，今日剩余 11/40 次，2026-12-12 00:00:00 重置。\n\n—— 想看更多线路，回复「下一批」翻页；有货量、楼层、装卸要求直接说，我帮你再筛 ——","notes":["广州市派送区域：从化市、南沙区、增城市、天河区、海珠区、番禺区、白云区、花都区、荔湾区、萝岗区、越秀区、黄埔区","长沙市到广州市物流运输全程约 661 公里，途中主要经过 G4京港澳高速、G45大广高速。","发货企业可以从服务范围、运输价格、运输时效、服务内容等方面对比，选择合适自己的物流方案。","1、服务范围：长沙市发货网点覆盖 39 家承运商、40 条在营线路；广州市派送覆盖 12 个区县；15个立方或5吨以上货物免费送货；可上门取货，也可自送网点。","2、运输价格：本线路统一参考价 200~280 元/吨（1000-5000kg 档）；整车运费按车型与货量另计，随季节与货物规格略有浮动，准确报价请联系网点。","3、运输时效：直达T+1，中转T+2，偏远地区T+4，实际运输时效以物流公司为准；具体时间可能因运输距离、货物类型与季节等因素而有所不同。","4、服务内容：整车、零担、大件运输、搬家搬厂、回程车、仓储配送等。","5、常用车型：4.2m、6.2m、6.8m、8.7m、9.6m、13m、13.75m、17.5m、高栏车、厢式货车、平板车等不同规格车辆","6、服务流程：电话预约 → 定价 → 上门提货/自送 → 起运地物流站 → 目的地物流站 → 送货上门/自提 → 验货签收。","说明：途经高速、服务内容与常用车型等补充信息参考公开线路数据；运价与覆盖区域以本页在营网点为准，运输时效以物流公司为准。"],"hints":["本批还剩 2 条，回复「下一批」我直接从本批接着展示（不消耗配额）。","换城市对或补货量：直接说，例如「湘乡到潮州，3 吨」；要看中转线路就说「含中转」。","运价为参考口径，随货量与季节浮动，准确报价请联系网点确认；运输时效以物流公司为准。","本次查询占用 1 次接口配额，今日剩余 11/40 次，2026-12-12 00:00:00 重置。"],"quota":{"scope":"key","limit":40,"used":29,"remaining":11,"day":"2026-12-11","reset_at":"2026-12-12 00:00:00","action":"routeQuery"}},
+  price: {"registered":true,"anonymous":false,"title":"长沙市 → 杭州市","mode":"table","origin":"长沙","dest":"杭州","chargeable_weight":1200,"band":"1000-5000kg","unit_price":"280","unit":"元/吨","total_price":"336","min_charge":15,"delivery_days":3,"districts":[{"district":"上城区","price":"280","unit":"元/吨"},{"district":"下城区","price":"280","unit":"元/吨"},{"district":"临安市","price":"360","unit":"元/吨"},{"district":"余杭区","price":"280","unit":"元/吨"},{"district":"富阳市","price":"360","unit":"元/吨"},{"district":"建德市","price":"360","unit":"元/吨"},{"district":"拱墅区","price":"280","unit":"元/吨"},{"district":"桐庐县","price":"360","unit":"元/吨"},{"district":"江干区","price":"280","unit":"元/吨"},{"district":"淳安县","price":"360","unit":"元/吨"},{"district":"滨江区","price":"280","unit":"元/吨"},{"district":"萧山区","price":"340","unit":"元/吨"},{"district":"西湖区","price":"280","unit":"元/吨"}],"truck":null,"land":null,"price_basis":"分区县四档报价表（元/吨）","disclaimer":"价格随货量、淡旺季浮动，以专线实时报价为准","notes":["计价口径：分区县四档报价表（元/吨）","计费重量：max(实重, 体积×333.33) = 1200kg"],"hints":["分区县四档是权威运价口径，专线列表里的线路均价可能与之不同。","价格随货量、淡旺季浮动，以专线实时报价为准。"]},
+  waybill: {"registered":true,"title":"长吉志联 ｜ 运单号 2032630","bill_no":"2032630","company_name":"长吉志联","company_code":"sys_22","company_matched":true,"status":"中转中","start_station":"【Z】袁州翊旺省际分拨中心","end_station":"南昌合作到货部","goods_name":"油","package_num":5,"nodes":[{"time":"2024-03-29 15:14:32","context":"外部中转：【南昌合作到货 4001663456】货物已转运","location":"南昌合作到货部","status":"外部中转","operator":"万家兵","branch":"南昌合作到货部","branch_phone":"400****3456"},{"time":"2024-03-29 10:12:22","context":"干线卸车：【南昌合作到货 4001663456】已卸车","location":"南昌合作到货部","status":"干线卸车","operator":"万家兵","branch":"南昌合作到货部","branch_phone":"400****3456"},{"time":"2024-03-29 10:12:07","context":"干线到达：【南昌合作到货 4001663456】已收入","location":"南昌合作到货部","status":"干线到达","operator":"万家兵","branch":"南昌合作到货部","branch_phone":"400****3456"},{"time":"2024-03-29 08:35:32","context":"干线发车：【【Z】袁州翊旺省际 0795-******8991】已发出，车牌号:【赣M80979】","location":"【Z】袁州翊旺省际分拨中心","status":"干线发车","operator":"宜春徐小桃","branch":"【Z】袁州翊旺省际分拨中心","branch_phone":"079****8991"},{"time":"2024-03-29 08:35:30","context":"PC装车：【【Z】袁州翊旺省际 0795-******8991】已装车","location":"【Z】袁州翊旺省际分拨中心","status":"PC装车","operator":"宜春徐小桃","branch":"【Z】袁州翊旺省际分拨中心","branch_phone":"079****8991"},{"time":"2024-03-29 08:17:21","context":"接货：【【Z】袁州翊旺省际】已接货【0795-******8991】","location":"【Z】袁州翊旺省际分拨中心","status":"接货","operator":"宜春徐小桃","branch":"【Z】袁州翊旺省际分拨中心","branch_phone":"079****8991"}],"guest_limited":false,"hidden_count":0,"trace_count":6,"notes":["轨迹与收货信息以承运商系统为准；电话与姓名按访客口径脱敏。"],"hints":["查不到运单时核对运单号与承运商名称；专线承运商运单按公司名称匹配。"]},
+  lead: {"committed":false,"registered":true,"dry_run":true,"valid":true,"title":"货源发布（预演）","payload":{"customer_phone":"139****2222","start_city":"长沙市","end_city":"广州市","piece":3,"goods_type":"普货","need_pickup":false,"need_delivery":false,"weight":3000},"fields":["customer_phone","start_city","end_city","piece","goods_type","need_pickup","need_delivery","weight"],"text":"📮 货源发布\n📌 长沙市 → 广州市 ｜ 普货 ｜ 3 件 ｜ 3000kg\n\n━━━━━━━━━━━━━━━━━━━━━━\n🧾 货源信息\n　📱 货主电话：139****2222\n　📍 出发地：长沙市　📮 目的地：广州市\n　📦 货物：普货　3 件　3000kg\n　🔧 需求：自送网点 ／ 到站自提\n\n━━━━━━━━━━━━━━━━━━━━━━\n🧪 预演模式\n　💡 没有真正提交。加 --commit 才发布到平台线索池。\n　📤 将提交字段：customer_phone、start_city、end_city、piece、goods_type、need_pickup、need_delivery、weight\n\n—— 确认要发布，把件数、货量和提货送货要求说一声，我直接提交 ——"}
+}
+function esc(s){return String(s===null||s===undefined?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function noneCard(o){
+  if(!o||o.registered!==false){return '';}
+  var h=['<div class="none"><h3>🚫 没有登记</h3>'];
+  h.push('<div class="line">📍 '+esc(o.message||'该查询没有登记记录。')+'</div>');
+  if(o.match_reason){h.push('<div class="line">🔎 '+esc(o.match_reason)+'</div>');}
+  (o.hints||[]).forEach(function(n){h.push('<div class="line">💡 '+esc(n)+'</div>');});
+  if(o.reason){h.push('<div class="reasons">reason: '+esc(o.reason)+'</div>');}
+  h.push('</div>');
+  return h.join('');
+}
+function renderRoute(D){
+  var h=[];
+  var m=D.route,b=m.batch||{};
+  h.push('<div class="head"><h1>🚚 '+esc(m.title)+'</h1>');
+  h.push('<div class="meta">第 '+(b.from||1)+'-'+(b.to||0)+' 条 ｜ 共 '+(b.total||0)+' 条'+(m.summary&&m.summary.kind?' ｜ '+esc(m.summary.kind):'')+' ｜ 本次展示 '+(m.routes||[]).length+' 条</div>');
+  h.push('<div class="bar"><i style="width:'+(b.total?Math.min(100,Math.round(b.to/b.total*100)):0)+'%"></i></div>');
+  if(b.window_remaining) h.push('<div class="meta">本批还剩 '+b.window_remaining+' 条，回复「下一批」继续看</div>');
+  if(m.notice) h.push('<div class="notice">⚠️ '+esc(m.notice)+'</div>');
+  if(m.summary&&m.summary.unified_price){
+    var up=m.summary.unified_price;
+    h.push('<div class="line">💰 线路统一参考价：<b>'+esc(up.min===up.max?up.min:(up.min+'~'+up.max))+' '+esc(up.unit)+'</b>'+(up.band?'（'+esc(up.band)+' 档）':'')+'</div>');
+  }
+  if(m.summary&&m.summary.transit_rule){
+    h.push('<div class="line">⏱️ 线路时效规则：'+esc(m.summary.transit_rule)+'，实际运输时效以物流公司为准</div>');
+  }
+  h.push('</div>');
+  if(m.registered===false){h.push(noneCard(m));}
+  else if(m.anonymous){h.push('<div class="notice">🔓 匿名查询：线路与价格照常返回，但没有商家电话。配置 API Key 后即可显示电话。</div>');}
+  (m.routes||[]).forEach(function(r){
+    var t=(r.transit&&r.transit.type)||'';
+    h.push('<div class="route"><div><span class="name">'+esc(r.company)+'</span><span class="tag">'+esc(t||'类型未标注')+'</span>'+(r.cargo_type==='冷链'?'<span class="tag">❄️ 冷链专线</span>':'')+'</div>');
+    h.push('<div class="row">💰 <b>'+esc(r.price_text||'')+'</b></div>');
+    if(r.price_total_text) h.push('<div class="row">🧮 '+esc(r.price_total_text)+'</div>');
+    h.push('<div class="row">⏱️ '+esc(r.transit_text||'')+'</div>');
+    h.push('<div class="row">📥 收货地址：'+esc(r.pickup_address)+'</div>');
+    h.push('<div class="row">📮 到货地址：'+esc(r.delivery_address)+'</div>');
+    h.push('<div class="row">📞 电话：'+(r.phone&&/^1\d{10}$/.test(r.phone)?'<a href="tel:'+esc(r.phone)+'" style="color:#ff2e4d;font-weight:700">'+esc(r.phone)+'</a>':'<span class="hint">'+esc(r.phone)+'</span>')+'</div></div>');
+  });
+  if(m.notes&&m.notes.length){h.push('<div class="sec"><h2>📝 线路说明</h2>');m.notes.forEach(function(n){h.push('<div class="line">· '+esc(n)+'</div>')});h.push('</div>');}
+  if(m.hints&&m.hints.length){h.push('<div class="sec"><h2>💡 怎么用</h2>');m.hints.forEach(function(n){h.push('<div class="line">'+esc(n)+'</div>')});h.push('</div>');}
+  document.getElementById('view').innerHTML=h.join('');
+  document.getElementById('plain').textContent=(m.text||'');
+}
+function renderPrice(D){
+  var h=[];
+  var p=D.price;
+  h.push('<div class="sec"><h2>💰 '+esc((p&&p.title)||'运价查询')+'</h2>');
+  if(p&&p.registered===false){h.push(noneCard(p));}
+  else if(p&&p.anonymous){h.push('<div class="notice">🔓 匿名查询：价格数据照常返回。</div>');}
+  else if(p){
+    h.push('<div class="line">📌 计费重 '+esc(p.chargeable_weight)+'kg ｜ 档位 '+esc(p.band)+' ｜ 时效 '+esc(p.delivery_days)+' 天</div>');
+    h.push('<div class="grid"><div>参考单价<b>'+esc(p.unit_price)+esc(p.unit)+'</b></div><div>合计约<b>'+esc(p.total_price)+' 元</b></div><div>最低一票<b>'+esc(p.min_charge)+' 元</b></div></div>');
+    if(p.districts&&p.districts.length){
+      h.push('<div class="line" style="margin-top:10px">📍 分区县单价</div><div class="grid">');
+      p.districts.forEach(function(x){h.push('<div>'+esc(x.district)+'<b>'+esc(x.price)+'</b></div>')});
+      h.push('</div>');
+    }
+    (p.notes||[]).forEach(function(n){h.push('<div class="line">· '+esc(n)+'</div>')});
+  }
+  h.push('</div>');
+  document.getElementById('view').innerHTML=h.join('');
+  document.getElementById('plain').textContent=(p&&p.text)||'';
+}
+function renderWaybill(D){
+  var h=[];
+  var w=D.waybill;
+  h.push('<div class="sec"><h2>📦 '+esc((w&&w.title)||'运单查询')+'</h2>');
+  if(w&&w.registered===false){h.push(noneCard(w));}
+  else if(w){
+    h.push('<div class="kv">🏢 '+esc(w.company_name||'未标注')+(w.company_code?'（'+esc(w.company_code)+'）':'')+'</div>');
+    if(w.start_station||w.end_station) h.push('<div class="kv">🚚 '+esc(w.start_station)+' → '+esc(w.end_station)+'</div>');
+    if(w.goods_name) h.push('<div class="kv">🧾 '+esc(w.goods_name)+'</div>');
+    if(w.nodes&&w.nodes.length){
+      w.nodes.forEach(function(n,i){h.push('<div class="line">'+(i+1)+'. '+esc(n.time)+'　'+esc(n.context)+(n.location?'（'+esc(n.location)+'）':'')+'</div>')});
+    } else {
+      h.push('<div class="line hint">（此运单号无轨迹节点；上方为接口返回的字段结构）</div>');
+    }
+    if(w.guest_limited) h.push('<div class="line">🔒 访客只显示开单入库与签收节点，另有 '+esc(w.hidden_count)+' 个节点需登录查看</div>');
+  }
+  h.push('</div>');
+  document.getElementById('view').innerHTML=h.join('');
+  document.getElementById('plain').textContent=(w&&w.text)||'';
+}
+function renderLead(D){
+  var h=[];
+  var l=D.lead;
+  if(!l){document.getElementById('view').innerHTML='';document.getElementById('plain').textContent='';return;}
+  h.push('<div class="sec"><h2>📮 '+esc(l.title||'货源发布')+'</h2>');
+  if(l.registered===false){h.push(noneCard(l));}
+  else{
+    if(l.committed===false){h.push('<div class="line">🧪 预演模式，未真正提交</div>');}
+    else{
+      h.push('<div class="line">✅ '+(l.dup?'重复提交，已合并':'货源已发布')+'</div>');
+      if(l.pool_id) h.push('<div class="line">🆔 线索编号：'+esc(l.pool_id)+'</div>');
+      h.push('<div class="line">🏢 已推送物流公司：'+esc(l.pushed_companies)+' 家</div>');
+    }
+    var pay=l.payload||{};
+    h.push('<div class="grid"><div>出发地<b>'+esc(pay.start_city)+'</b></div><div>目的地<b>'+esc(pay.end_city)+'</b></div><div>货物<b>'+esc(pay.goods_type)+'</b></div></div>');
+    if(pay.piece) h.push('<div class="line">📦 件数：'+esc(pay.piece)+' 件</div>');
+    if(pay.weight||pay.volume) h.push('<div class="line">⚖️ 货量：'+(pay.weight?esc(pay.weight)+'kg':'')+(pay.weight&&pay.volume?' ／ ':'')+(pay.volume?esc(pay.volume)+'m³':'')+'</div>');
+    if(pay.sender_address) h.push('<div class="line">📍 发货人地址：'+esc(pay.sender_address)+'</div>');
+    if(pay.pickup_time) h.push('<div class="line">🕒 预约提货：'+esc(pay.pickup_time)+'</div>');
+    if(pay.receiver_address) h.push('<div class="line">📮 收货人地址：'+esc(pay.receiver_address)+'</div>');
+    if(pay.receiver_phone) h.push('<div class="line">📱 收货人电话：'+esc(pay.receiver_phone)+'</div>');
+    if(pay.customer_phone) h.push('<div class="line">📱 '+esc(pay.customer_phone)+'</div>');
+    (l.notes||[]).forEach(function(n){h.push('<div class="line">· '+esc(n)+'</div>')});
+    (l.hints||[]).forEach(function(n){h.push('<div class="line">💡 '+esc(n)+'</div>')});
+  }
+  h.push('</div>');
+  document.getElementById('view').innerHTML=h.join('');
+  document.getElementById('plain').textContent=(l.text||'');
+}
+var VIEWS=[
+  {id:'route',label:'🚚 专线',fn:renderRoute},
+  {id:'price',label:'💰 运价',fn:renderPrice},
+  {id:'waybill',label:'📦 运单',fn:renderWaybill},
+  {id:'lead',label:'📮 货源',fn:renderLead}
+];
+function render(D){
+  if(!D.__view){D.__view='route';}
+  var tabs=document.getElementById('tabs');
+  tabs.innerHTML='';
+  VIEWS.forEach(function(v){
+    var b=document.createElement('button');
+    var obj=D[v.id];
+    b.textContent=v.label+(obj&&obj.registered===false?' ·未登记':'');
+    if(D.__view===v.id){b.className='on';}
+    b.onclick=function(){D.__view=v.id;render(D);};
+    tabs.appendChild(b);
+  });
+  var cur=VIEWS.filter(function(v){return v.id===D.__view})[0]||VIEWS[0];
+  cur.fn(D);
+}
+document.getElementById('raw').value=JSON.stringify(DATA,null,2);
+document.getElementById('render').onclick=function(){var e=document.getElementById('err');e.textContent='';try{render(JSON.parse(document.getElementById('raw').value));}catch(x){e.textContent='解析失败：'+x.message;}};
+document.getElementById('copy').onclick=function(){navigator.clipboard.writeText(JSON.stringify(DATA,null,2));};
+render(DATA);
+</script>
+</body>
+</html>

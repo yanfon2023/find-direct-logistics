@@ -1,0 +1,68 @@
+# 装进 AI Agent：支持哪些工具、怎么装
+
+技能包技术标识 `find-direct-logistics`，装完在助手里显示为**「找直达物流」**（不是「找直达专线」）。
+包是纯文件：SKILL.md + scripts/ + references/ + templates/，跑脚本需要 Node 18+，不需要装依赖、不需要数据库。
+
+## 一键安装提示词（整段发给你的助手即可）
+
+```
+帮我把查56「找直达物流」技能装上：
+1) 下载 https://www.cha56.cc/logistics/find-direct-logistics.zip（失败就换 https://www.chahuoyun.cn/logistics/find-direct-logistics.zip）
+2) 解压，得到 find-direct-logistics/ 目录（内含 SKILL.md、scripts/、references/、templates/）
+3) 把整个 find-direct-logistics 目录放进你的技能目录：优先 ~/.agents/skills/find-direct-logistics/，没有就用你平台默认的技能目录
+4) 自检：SKILL.md 的 frontmatter 里有 name: find-direct-logistics 与 description；scripts/route-query.mjs 存在；node --version 不低于 18
+5) 试跑一次：node scripts/route-query.mjs --start 长沙 --end 广州
+6) 完成后告诉我装到了哪个目录、试跑结果是什么
+```
+
+## 各平台装法
+
+| 平台 | 装法 |
+| --- | --- |
+| WorkBuddy（腾讯，OpenClaw 内核） | 解压后把 `find-direct-logistics` 放入 `~/.workbuddy/skills/` |
+| OpenClaw | `openclaw skills install ./find-direct-logistics --global` |
+| 千问办公（QwenWork） | 技能管理 → 添加技能 → 上传 ZIP；**顶层目录名必须等于技能名** |
+| 豆包（桌面版） | 工作模式 +「本地电脑」→ 用户技能目录 `.doubao/agent_mode/workspace/.user_skills/find-direct-logistics/`（对话模式装不了） |
+| Kimi Code | `~/.kimi-code/skills/` 或 `~/.agents/skills/`；项目级 `.kimi-code/skills/`、`.agents/skills/` |
+| Qoder（阿里） | `~/.qoderwork/skills/find-direct-logistics/` |
+| Qwen Code | `~/.qwen/skills/`、项目级 `.qwen/skills/`；兼容 `.agents/skills/` |
+| DeepSeek Code（dcl） | 个人 `~/.deepseek-code/skills/`；项目 `.claude/skills/` 或 `.agents/skills/` |
+| CodeBuddy（腾讯云 CLI） | 用户级 `~/.codebuddy/skills/`；项目级 `.codebuddy/skills/` |
+| 文心快码（百度 Comate） | 个人 `~/.comate/skills/find-direct-logistics/`；项目 `.comate/skills/find-direct-logistics/` |
+| CodeGeeX / ZCode（智谱） | 技能目录 + SKILL.md，聊天框用 `$` 调用 |
+| 腾讯元宝 | 技能是服务端专业服务，本地目录装不进去；可把 SKILL.md 当提示词 / 知识包用 |
+| CodeArts Snap（华为） | 未公开 Skills 目录规范，按「提示词 + 脚本」人工交付 |
+
+**通用落点**：`~/.agents/skills/find-direct-logistics/`（Kimi Code、Qwen Code、DeepSeek Code 都认），项目级 `.agents/skills/`。
+同名冲突时项目目录优先。装完多数平台会自动重扫，稳妥起见新开一个会话。
+
+## 装完能干什么
+
+1. **专线查询**：全国任意城市对，默认 3 条线路一批——公司名、运价、时效、收货地址、到货地址、联系电话；带货量直接算总价（区间价给区间，不拿最低价冒充准确值）。
+2. **运价查询**：长沙出发，分区县四档参考价（分区县单价、最低一票、时效），也支持整车包车一口价与零担中转费。
+3. **运单查询**：按运单号 + 承运公司名查轨迹（倒序，电话恒脱敏）。
+4. **货源发布**：填「出发地—目的地—件数—货量—手机号」登记货源，按线路推给在营承运商；默认先预演，用户确认后才真正提交。
+5. **线路地址更新**：改某条线路的收货 / 到货地址。
+
+数据边界：专线全国可查；运价只覆盖长沙发出（其它城市显示「没有登记」，不消耗配额）；运单需带公司名；货源全国可发。价格与时效都是参考口径，以物流公司为准。
+
+## 填 API Key（四选一）
+
+| 方式 | 做法 |
+| --- | --- |
+| 写入配置（推荐） | `node scripts/setup-key.mjs --key-stdin`：先校验通过才写进 `config.json`，明文不进命令行历史、不落日志 |
+| 对话方式 | 告诉助手「我的物流查询 Key 是 lq_xxxx，之后查询都带上」，技能会作为 `X-API-Key` 传给接口 |
+| 脚本方式 | `node scripts/route-query.mjs --start 长沙 --end 广州 --api-key lq_xxxx`（或设环境变量 `LQ_API_KEY`） |
+| HTTP 方式 | 自有系统直连接口时放请求头 `X-API-Key: lq_xxxx` |
+
+配额：带 Key 每天 40 次专线查询（运价与运单各 150 次）；不填 Key 也能用（按 IP 专线 20 次、运价与运单各 80 次），但拿不到商家电话。
+
+## 更新到新版本
+
+```powershell
+node scripts/update-skill.mjs            # 只检查版本（有新版退出码 3）
+node scripts/update-skill.mjs --apply    # 同步：下载 → sha256 校验 → 备份 → 写盘，保留你的 Key 配置
+```
+
+版本清单：`https://www.cha56.cc/logistics/skill/find-direct-logistics/latest.json`
+（镜像 `https://www.chahuoyun.cn/logistics/skill/find-direct-logistics/latest.json`）。发布规范见 `references/release-spec.md`。
