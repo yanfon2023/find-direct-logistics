@@ -2,7 +2,7 @@
   "_about": {
     "version": "1.2.0",
     "updated_at": "2026-12-12",
-    "note": "以下均为线上真实返回（个人信息已脱敏，金额与线路取自 2026-12-11 实测）。字段含义见 references/field-map.md。",
+    "note": "以下均为线上真实返回（个人信息已脱敏，金额与线路取自 2026-12-11 实测）。字段含义见 references/field-map.md。电话口径：默认只给第一个号码 full_phone，full_phone_2 是第二个号码（多为座机），用户反馈打不通时才给。",
     "shell": "{code, msg, time, data}，HTTP 状态码恒等于 code"
   },
 

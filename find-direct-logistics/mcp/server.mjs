@@ -196,7 +196,8 @@ const TOOLS = [
     name: 'unlock_contact',
     title: '解锁承运商电话',
     description:
-      '按线路解锁承运商电话：传专线查询结果里的 track_id，返回联系人 + 电话 + 备用号。' +
+      '按线路解锁承运商电话：传专线查询结果里的 track_id，返回联系人 + 电话。默认只给第一个号码；' +
+      '用户说打不通时才给第二个号码（多为座机），用 show_alt=true 或 bad_phone 反馈切换。' +
       '只对「按次解锁」形态（route_contact_unlock）的 Key 有效；整批带电话形态的 Key 不用调（线路结果里已有电话）。' +
       '同一线路 10 分钟内重复解锁不扣次数；号码打不通时传 bad_phone 换下一个号（不扣次数）。',
     inputSchema: {
@@ -204,7 +205,8 @@ const TOOLS = [
       properties: {
         track_id: { type: 'integer', description: '线路号（专线查询结果 result_list[].track_id，必填）' },
         carrier_name: { type: 'string', description: '公司名校验（可选，与线路登记名不符会报 400）' },
-        bad_phone: { type: 'string', description: '号码不通反馈（可选）：传不通的号码，返回下一个备用号，不扣次数' },
+        bad_phone: { type: 'string', description: '号码不通反馈（可选）：传不通的号码，返回下一个号码（多为座机），不扣次数' },
+        show_alt: { type: 'boolean', description: '是否同时给出第二个号码（座机）；默认 false，只给第一个号码' },
         phone_index: { type: 'integer', description: '按 0 起下标换号（可选，与 bad_phone 二选一）' },
         api_key: { type: 'string', description: 'API Key（可选）' },
       },
@@ -353,6 +355,7 @@ async function callTool(name, args) {
     const argv = ['--format', 'json', '--track-id', String(Math.floor(tid))];
     if (s(a.carrier_name)) argv.push('--carrier-name', s(a.carrier_name));
     if (s(a.bad_phone)) argv.push('--bad-phone', s(a.bad_phone));
+    if (a.show_alt === true) argv.push('--show-alt');
     if (Number.isFinite(Number(a.phone_index))) argv.push('--phone-index', String(Math.floor(Number(a.phone_index))));
     argv.push(...keyArgs);
     const res = await runScript('contact-unlock.mjs', argv);

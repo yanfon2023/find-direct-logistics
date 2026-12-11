@@ -133,6 +133,14 @@ v1.4.5 的返回字段表已与实现对齐（`pool_id` / `pushed_companies` / `
 
 鉴权：**只有 `route_contact_unlock` 形态可调**；匿名 / `route_only` → 403；`route_and_contact`（整批形态）→ 403「无需调用」。每次解锁计 1 次；同 Key + 同 `track_id` 10 分钟内重复取免费（repeat=1, charged=0）；换备用号不扣次数；无更多备用号返回 404「已无更多备用号码」。免费 Key 每日解锁上限 10 次。
 
+**只给一个号码的规则（技能侧口径）**：
+- 默认**只显示第一个号码**（`full_phone`），不把 `full_phone_2` 一起贴给用户。第二个号码在平台台账里多为**座机**（如 `0731-86398951`）。
+- 用户说「电话打不通」「号码不对」「换座机」时，才给第二个号码，并标明是座机。
+- `inline`（整批带电话）形态：第二个号码取上次查询结果里的 `contact.full_phone_2`。
+- `unlock`（按次解锁）形态：`node scripts\contact-unlock.mjs --track-id <线路号> --show-alt` 直接带出座机；或用 `--bad-phone <打不通的号>` 让后端切到下一个并落库反馈（**换号不扣次数**）。
+- 后端回 404「已无更多备用号码」→ 如实说这家没有别的号码了，建议换下一家承运商。
+- 同一线路 10 分钟内重复取号免费（`repeat=1, charged=0`），前端重试可以放心调。
+
 #### Key 信息 `GET /api/logistics/keyInfo`（头带 `X-API-Key`）
 
 `name` / `permission` / `status` / `expire_at` / `today_calls` / `quota_per_min` / `quota`（三接口明细）。

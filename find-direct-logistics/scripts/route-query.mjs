@@ -738,6 +738,8 @@ for (let i = 0; i < chunk.length; i++) {
     delivery_area: item.delivery_area || '',
     phone: phone,
     phone_alt: phoneAlt || null,
+    // 备用号默认不贴给用户；用户说打不通时才按 phone_alt 给下一个（座机）
+    phone_alt_note: phoneAlt ? '第二个号码为座机，用户反馈打不通时才展示' : null,
     contact_person: phonePerson || null,
     contact_mode: itemContactMode,
     cargo_type: item.cargo_type || '普货',
@@ -758,7 +760,7 @@ for (let i = 0; i < chunk.length; i++) {
   out.push('　📥 收货地址：' + safeText(pickupAddr));
   out.push('　📮 到货地址：' + safeText(arriveAddr));
   out.push('　📞 电话：' + safeText(phone));
-  if (phoneAlt) out.push('　📞 备用号：' + safeText(phoneAlt));
+  // 备用号默认不显示：用户反馈「打不通 / 号码不对」时才提示可换下一个座机（见 SKILL.md 话术）
   if (phonePerson) out.push('　👤 联系人：' + safeText(phonePerson));
   out.push('');
 }

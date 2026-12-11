@@ -29,7 +29,7 @@ import { die, SEP, numEmoji, safeText } from './fmt.mjs';
 
 const CONFIG_PATH = join(dirname(fileURLToPath(import.meta.url)), '..', 'config.json');
 
-const args = { trackId: 0, carrierName: '', badPhone: '', phoneIndex: null, format: 'text' };
+const args = { trackId: 0, carrierName: '', badPhone: '', phoneIndex: null, format: 'text', showAlt: false };
 for (let i = 2; i < process.argv.length; i++) {
   const a = process.argv[i];
   const next = () => process.argv[++i];
@@ -38,6 +38,7 @@ for (let i = 2; i < process.argv.length; i++) {
   else if (a === '--bad-phone') args.badPhone = next();
   else if (a === '--phone-index') args.phoneIndex = parseInt(next(), 10);
   else if (a === '--api-key') args.apiKey = next();
+  else if (a === '--show-alt') args.showAlt = true;
   else if (a === '--format') args.format = next();
   else if (a === '--json') args.format = 'json';
   else die('未知参数：' + a);
@@ -65,6 +66,7 @@ const lines = [];
 const model = {
   ok: false, track_id: args.trackId, carrier_name: '', contact_person: '',
   full_phone: '', full_phone_2: '', phone_index: null, charged: 0, repeat: 0,
+  alt_is_landline: false,
   feedback_recorded: 0, route: '', message: '', hints: [], text: '',
 };
 
@@ -118,6 +120,8 @@ if (!body) {
   model.contact_person = String(d.contact_person || '');
   model.full_phone = String(d.full_phone || '');
   model.full_phone_2 = String(d.full_phone_2 || '');
+  // 第二个号码在平台台账里多为座机（0731 等固话），供提示用
+  model.alt_is_landline = /^0\d{2,3}-?\d{7,8}$/.test(model.full_phone_2.replace(/\s/g, ''));
   model.phone_index = d.phone_index === undefined ? null : d.phone_index;
   model.charged = d.charged ? 1 : 0;
   model.repeat = d.repeat ? 1 : 0;
@@ -130,15 +134,19 @@ if (!body) {
   if (model.route) lines.push('　🛣️ 线路：' + safeText(model.route));
   if (model.contact_person) lines.push('　👤 联系人：' + safeText(model.contact_person));
   lines.push('　📞 电话：' + safeText(model.full_phone || '（接口未返回）'));
-  if (model.full_phone_2) lines.push('　📞 备用号：' + safeText(model.full_phone_2));
+  // 默认只给第一个号码；第二个号码通常是座机，用户反馈打不通时才给（--show-alt）
+  if (model.full_phone_2 && args.showAlt) lines.push('　📞 座机：' + safeText(model.full_phone_2));
   lines.push('　🔢 号码序号：第 ' + ((model.phone_index || 0) + 1) + ' 个');
   lines.push('　💳 ' + cost);
   if (model.feedback_recorded) {
     lines.push('　📝 已记录号码不通反馈，后台留痕。');
   }
   model.hints = [
-    '同一线路 10 分钟内再取不扣次数；这个号打不通就说「这个号码不通」，会换下一个备用号（也不扣次数）。',
+    '同一线路 10 分钟内再取不扣次数；这个号打不通就说「这个号码不通」，会换下一个号码（也不扣次数）。',
   ];
+  if (model.full_phone_2 && !args.showAlt) {
+    model.hints.push('这家还有一个座机号；用户反馈打不通时再说「换座机」，我再给。');
+  }
 }
 
 lines.push('');
