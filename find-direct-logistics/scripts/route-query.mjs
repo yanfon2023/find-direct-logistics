@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { HUB_CITY, parseDims, dimsToM3, volumeToWeight, safeText } from './fmt.mjs';
+import { fallbackTonKm, fallbackPricePerTon, summarize, fmtRange, fetchTransitInfo } from './pricing.mjs';
 
 const SKILL_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
 const CONFIG_PATH = join(SKILL_DIR, 'config.json');
@@ -160,6 +161,21 @@ function fullAddr(cityFull, district, short) {
   return addr || '以物流公司公布的地址为准';
 }
 
+// 中转线路的「实际起运城市」：接口不直接给中转地，按 route_name（如「长沙→潮州专线」）
+// 或收货地址里的城市推出来，用来把「从哪儿中转」明明白白写进输出。
+function cityFromRouteName(name) {
+  const m = /^([\u4e00-\u9fa5]{2,8}?)\s*(?:→|->|—|-|至)\s*[\u4e00-\u9fa5]{2,8}/.exec(String(name || '').trim());
+  return m ? m[1] : '';
+}
+function cityFromAddress(addr) {
+  const s = String(addr || '').trim().replace(/^[\u4e00-\u9fa5]{2,8}(?:省|自治区|特别行政区)/, '');
+  const m = /^([\u4e00-\u9fa5]{2,6}市)/.exec(s);
+  return m ? m[1] : '';
+}
+function shortCity(v) {
+  return String(v || '').trim().replace(/(市|地区|自治州|盟)$/, '');
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const args = parseArgs(process.argv.slice(2));
@@ -186,6 +202,8 @@ if (!args.start || !args.end) die('需要 --end（地级市或县级市，如 �
 
 const baseUrl = cfg.base_url || 'https://www.cha56.cc/api/logistics/routeQuery';
 const contactUrl = cfg.contact_url || 'https://www.cha56.cc/api/logistics/contact';
+// 小程序服务端时效接口（公开、不需要 Key）：用来拿「目的省生效的兜底系数 + 全程公里」
+const mpApiBase = cfg.mp_api_base || (baseUrl.replace(/\/logistics\/routeQuery.*$/, '') + '/mp/transitRoute');
 const apiKey = args.apiKey || process.env.LQ_API_KEY || cfg.api_key || '';
 // 无 Key 时降级为匿名查询（按 IP 配额：专线 20 次/天），只是没有商家电话
 const anonymous = !apiKey;
@@ -520,6 +538,14 @@ const directCount = list.filter((r) => r.transit_type === '直达').length;
 const midCount = list.filter((r) => r.transit_type === '中转').length;
 const kind = args.all ? '' : (directCount === list.length ? '直达' : (directCount === 0 ? '中转' : ''));
 
+// 中转线路若实际起运城市 ≠ 用户查的出发城市，说明货物得先运到中转网点再中转。
+// 这类线路的报价只是中转段参考价，不含「出发地 → 中转网点」那一段运费。
+function hubOf(item) {
+  if (String(item.transit_type || '') !== '中转') return '';
+  const hub = shortCity(cityFromRouteName(item.route_name) || cityFromAddress(item.start_address));
+  return hub && hub !== shortCity(startName) ? hub : '';
+}
+
 const from = offset + cursor + 1;
 const to = from + chunk.length - 1;
 const windowRemaining = Math.max(0, list.length - (cursor + chunk.length));
@@ -538,8 +564,20 @@ let phoneUnlockHint = '';   // 解锁提示（循环外，hints 段要用）
 const notice = (!args.all && directCount === 0 && midCount > 0)
   ? '注意：本批接口返回的在营线路全部为中转，未含直达专线。'
   : '';
+const originShort = shortCity(startName);
+const chunkHubs = Array.from(new Set(chunk.map(hubOf).filter(Boolean)));
 
 out.push('🚚 ' + startName + ' → ' + destName + ' 物流专线');
+// 中转线路放到最显眼的位置：紧跟标题，先让人一眼看到「这批是中转、实际从哪儿起运」
+const chunkTransit = chunk.filter((x) => String(x.transit_type || '') === '中转').length;
+if (chunkTransit) {
+  out.push('🔀 中转线路 ｜ ' + (chunkTransit === chunk.length
+    ? '本次展示的 ' + chunkTransit + ' 条均为中转'
+    : '本次展示含 ' + chunkTransit + ' 条中转')
+    + (chunkHubs.length
+      ? ' ｜ 实际从 ' + chunkHubs.join('、') + ' 网点起运，货物需先运至 ' + chunkHubs.join('、') + '，再中转至 ' + destName
+      : ''));
+}
 out.push('📌 第 ' + from + '-' + to + ' 条 ｜ 共 ' + total + ' 条'
   + (kind ? ' ｜ ' + kind + '线路' : '')
   + (args.cargoType === '冷链' ? ' ｜ ❄️ 冷链线路' : '')
@@ -549,34 +587,44 @@ if (notice) {
   out.push('⚠️ ' + notice);
   out.push('');
 }
+
+// 兜底口径（与小程序运价页一致，2026-12-13）：
+//   网站「查运价」四档表（summary.price_range）只有长沙出发的线路有值，其它城市本来就是空的；
+//   线路自身也可能没报价（track_wb 的线路经常无价）。这时按小程序口径折一个参考价：
+//   参考单价 = 兜底系数 × 全程公里，系数由服务端按目的省给（全国 0.48 / 偏远省份 0.3）。
+const transitInfo = await fetchTransitInfo(mpApiBase, args.start, args.end);
+const fbKm = transitInfo && transitInfo.km > 0 ? transitInfo.km : (num(summary.distance_km) || 0);
+const fbCoef = fallbackTonKm(transitInfo ? transitInfo.province : '', transitInfo ? transitInfo.coef : null);
+const refPerTon = fallbackPricePerTon(fbCoef, fbKm);
+
 // 带了货量 → 算本批总价区间（重货按 kg 折吨，泡货按 m³）
 // 只统计本次展示的 chunk，口径与下面列出的线路一致。
-// 线路自身没价时用线路统一参考价（summary.price_range）折算，所以有统一价的线路都参与区间。
+// 线路自身没价 → 用线路统一参考价（summary.price_range）→ 还没有就用兜底参考价。
 const prForCalc = summary.price_range || null;
 const unifiedMinCalc = prForCalc && prForCalc.min !== undefined ? num(prForCalc.min) : null;
 const unifiedMaxCalc = prForCalc && prForCalc.max !== undefined ? num(prForCalc.max) : null;
-const heavyTotalRange = range(chunk.map((x) => {
+const heavyTotalRange = fmtRange(summarize(chunk.map((x) => {
   const h = sane((x.price_ref || {}).heavy_price);
-  return totalOf(h !== null ? h : unifiedMinCalc, args.weight, 'heavy');
-}));
-const lightTotalRange = range(chunk.map((x) => {
+  return totalOf(h !== null ? h : (unifiedMinCalc !== null ? unifiedMinCalc : refPerTon), args.weight, 'heavy');
+})));
+const lightTotalRange = fmtRange(summarize(chunk.map((x) => {
   const l = sane((x.price_ref || {}).light_price);
   const isM3 = prForCalc && String(prForCalc.unit || '').indexOf('方') >= 0;
-  return totalOf(l !== null ? l : (isM3 ? unifiedMinCalc : null), args.volume, 'light');
-}));
+  return totalOf(l !== null ? l : (isM3 ? unifiedMinCalc : (refPerTon !== null ? refPerTon / 3 : null)), args.volume, 'light');
+})));
 // 统一价是区间时，汇总总价也要覆盖到上限
 const unifiedIsRange = unifiedMinCalc !== null && unifiedMaxCalc !== null && unifiedMinCalc !== unifiedMaxCalc;
 const heavyTotalRangeHi = unifiedIsRange && args.weight > 0
-  ? range(chunk.map((x) => {
+  ? fmtRange(summarize(chunk.map((x) => {
     const h = sane((x.price_ref || {}).heavy_price);
-    return totalOf(h !== null ? h : unifiedMaxCalc, args.weight, 'heavy');
-  })) : null;
+    return totalOf(h !== null ? h : (unifiedMaxCalc !== null ? unifiedMaxCalc : refPerTon), args.weight, 'heavy');
+  }))) : null;
 const lightTotalRangeHi = unifiedIsRange && args.volume > 0
-  ? range(chunk.map((x) => {
+  ? fmtRange(summarize(chunk.map((x) => {
     const l = sane((x.price_ref || {}).light_price);
     const isM3 = prForCalc && String(prForCalc.unit || '').indexOf('方') >= 0;
-    return totalOf(l !== null ? l : (isM3 ? unifiedMaxCalc : null), args.volume, 'light');
-  })) : null;
+    return totalOf(l !== null ? l : (isM3 ? unifiedMaxCalc : (refPerTon !== null ? refPerTon / 3 : null)), args.volume, 'light');
+  }))) : null;
 
 // 货量说明：把用户给的货量原样写清，并给出体积折重（1m³ = 333.33kg）
 const cargoBits = [];
@@ -605,6 +653,11 @@ if (args.volume > 0 && lightTotalRange) {
     + (hi && hi !== lightTotalRange ? lightTotalRange + '~' + hi : lightTotalRange) + ' 元');
   out.push('');
 }
+if (chunkHubs.length && (args.weight > 0 || args.volume > 0)) {
+  out.push('⚠️ 中转线路的报价只是中转段参考价，未含 ' + originShort + '→' + chunkHubs.join('、')
+    + ' 的运费；具体运费请联系物流公司确认。');
+  out.push('');
+}
 out.push('✨ 下面这 ' + chunk.length + ' 条线路，'
   + (anonymous ? '可按线路与网点联系承运商问价～' : '可以直接打电话问价～'));
 out.push(SEP);
@@ -630,9 +683,11 @@ for (let i = 0; i < chunk.length; i++) {
   const priceParts = [];
   if (heavy !== null) priceParts.push('重货 ' + fmt(heavy) + ' ' + (p.heavy_unit || '元/吨'));
   if (light !== null) priceParts.push('泡货 ' + fmt(light) + ' ' + (p.light_unit || '元/方'));
-  // 线路自身有价 → 显示明细；没有 → 用线路统一参考价；都没有 → 面议
-  const priceText = priceParts.length ? priceParts.join('，') : (unifiedUnitPrice || '面议（以网点报价为准）');
-  const priceLine = priceParts.length ? priceParts.map((x) => x.replace(/ 元\//, '元/')).join(' · ') : (unifiedUnitPrice || '面议（以网点报价为准）');
+  // 线路自身有价 → 显示明细；没有 → 用线路统一参考价（四档表只有长沙出发的线路有值）；
+  // 都没有 → 用兜底参考价（系数 × 全程公里），别只写「面议」
+  const refPriceText = refPerTon !== null ? ('重货 ' + fmt(refPerTon) + ' 元/吨（参考价）') : '';
+  const priceText = priceParts.length ? priceParts.join('，') : (unifiedUnitPrice || refPriceText || '面议（以网点报价为准）');
+  const priceLine = priceParts.length ? priceParts.map((x) => x.replace(/ 元\//, '元/')).join(' · ') : (unifiedUnitPrice || refPriceText || '面议（以网点报价为准）');
 
   // 带了货量就算总价：重货按吨位价×重量，泡货按方价×体积
   // 线路自身没价时，用线路统一参考价（summary.price_range）折算。
@@ -640,8 +695,8 @@ for (let i = 0; i < chunk.length; i++) {
   const unifiedMin = pr && pr.min !== undefined ? num(pr.min) : null;
   const unifiedMax = pr && pr.max !== undefined ? num(pr.max) : null;
   const isRange = unifiedMin !== null && unifiedMax !== null && unifiedMin !== unifiedMax;
-  const heavyForCalc = heavy !== null ? heavy : unifiedMin;
-  const lightForCalc = light !== null ? light : (pr && String(pr.unit || '').indexOf('方') >= 0 ? unifiedMin : null);
+  const heavyForCalc = heavy !== null ? heavy : (unifiedMin !== null ? unifiedMin : refPerTon);
+  const lightForCalc = light !== null ? light : (pr && String(pr.unit || '').indexOf('方') >= 0 ? unifiedMin : (refPerTon !== null ? refPerTon / 3 : null));
   const heavyTotal = totalOf(heavyForCalc, args.weight, 'heavy');
   const lightTotal = totalOf(lightForCalc, args.volume, 'light');
   // 区间价时，总价取 min/max 两端
@@ -659,6 +714,9 @@ for (let i = 0; i < chunk.length; i++) {
       : fmt(lightTotal) + ' 元'));
   }
   const totalText = totalParts.length ? totalParts.join('，') : '';
+
+  // 中转线路：实际起运城市与查询出发地不同 → 要写明中转地，并提示报价不含前段运费
+  const hubCity = hubOf(item);
 
   // 后端没给天数时会回「以网点确认为准」这类占位串，统一成「以物流公司运输时效为准」
   const rawTransit = String(item.transit_days || '').trim();
@@ -740,7 +798,8 @@ for (let i = 0; i < chunk.length; i++) {
     phone_alt: phoneAlt || null,
     // 备用号默认不贴给用户；用户说打不通时才按 phone_alt 给下一个（座机）
     phone_alt_note: phoneAlt ? '第二个号码为座机，用户反馈打不通时才展示' : null,
-    contact_person: phonePerson || null,
+    contact_person: item.vip && phonePerson ? phonePerson : null,
+    transit_hub: hubCity || null,
     contact_mode: itemContactMode,
     cargo_type: item.cargo_type || '普货',
     vip: !!item.vip,
@@ -749,19 +808,26 @@ for (let i = 0; i < chunk.length; i++) {
   out.push(numEmoji(from + i) + ' ' + safeText(item.carrier_name || '（接口未返回公司名）')
     + (item.vip ? ' ⭐ VIP专线' : '')
     + (item.cargo_type === '冷链' ? ' ❄️ 冷链专线' : ''));
-  out.push('　💰 ' + priceLine);
+  out.push('　💰 ' + priceLine + (hubCity ? '（' + hubCity + ' 中转段）' : ''));
   if (totalText) {
     const basis = [];
     if (args.weight > 0) basis.push(args.weight + 'kg');
     if (args.volume > 0) basis.push(Number(args.volume).toFixed(3) + 'm³');
-    out.push('　🧮 ' + totalText + '（按 ' + basis.join('、') + ' 算）');
+    out.push('　🧮 ' + (hubCity ? '中转段参考 ' : '') + totalText + '（按 ' + basis.join('、') + ' 算）');
+    if (hubCity) {
+      out.push('　⚠️ 未含 ' + originShort + '→' + hubCity + ' 的运费，具体运费请联系物流公司确认');
+    }
   }
   out.push('　⏱️ ' + transit.replace(/天/, ' 天'));
+  if (hubCity) {
+    out.push('　🔀 中转：实际从 ' + hubCity + ' 起运，货物需先运至 ' + hubCity + ' 网点');
+  }
   out.push('　📥 收货地址：' + safeText(pickupAddr));
   out.push('　📮 到货地址：' + safeText(arriveAddr));
   out.push('　📞 电话：' + safeText(phone));
   // 备用号默认不显示：用户反馈「打不通 / 号码不对」时才提示可换下一个座机（见 SKILL.md 话术）
-  if (phonePerson) out.push('　👤 联系人：' + safeText(phonePerson));
+  // 联系人只给 VIP 线路：非会员线路不显示联系人
+  if (phonePerson && item.vip) out.push('　👤 联系人：' + safeText(phonePerson));
   out.push('');
 }
 
@@ -838,7 +904,7 @@ if (windowRemaining) {
   hints.push('本批已是末批；换城市对或补货量再查。');
 }
 if (!args.all && directCount === 0) {
-  hints.push('本批均为中转线路：接口不按 filter_direct 过滤，按返回的 transit_type 标注；要找纯直达线路请换更细的起止地再查。');
+  hints.push('本批均为中转线路：接口不按 filter_direct 过滤，按返回的 transit_type 标注；中转价只是中转段参考价，未含起运地到中转网点的运费，具体运费请联系物流公司确认；要找纯直达线路请换更细的起止地再查。');
 }
 const cargoCounts2 = (summary && summary.cargo_counts) || null;
 const coldCount2 = cargoCounts2 ? (num(cargoCounts2['冷链']) ?? 0) : 0;
