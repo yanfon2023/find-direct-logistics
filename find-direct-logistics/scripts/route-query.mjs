@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { HUB_CITY, parseDims, dimsToM3, volumeToWeight, safeText } from './fmt.mjs';
-import { fallbackTonKm, fallbackPricePerTon, summarize, fmtRange, fetchTransitInfo } from './pricing.mjs';
+import { fallbackTonKm, fallbackPricePerTon, summarize, fmtRange, unitPriceText, fetchTransitInfo } from './pricing.mjs';
 
 const SKILL_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
 const CONFIG_PATH = join(SKILL_DIR, 'config.json');
@@ -74,7 +74,7 @@ function die(msg, code = 2) {
 }
 
 function parseArgs(argv) {
-  const out = { size: 0, weight: 0, volume: 0, all: false, next: false, refresh: false, json: false, format: 'text', offset: -1, cargoType: '普货', unlockPhone: false };
+  const out = { size: 0, weight: 0, volume: 0, all: false, next: false, refresh: false, json: false, format: 'text', offset: -1, cargoType: '普货', unlockPhone: false, focus: 'auto' };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const next = () => argv[++i];
@@ -91,6 +91,11 @@ function parseArgs(argv) {
     else if (a === '--refresh') out.refresh = true;
     else if (a === '--offset') out.offset = parseInt(next(), 10);
     else if (a === '--unlock-phone') out.unlockPhone = true;
+    else if (a === '--focus') {
+      const f = String(next() || '').trim().toLowerCase();
+      if (f === 'unit' || f === 'total' || f === 'auto') out.focus = f;
+      else die('--focus 只能是 unit / total / auto');
+    }
     else if (a === '--cargo-type') {
       const ct = String(next() || '').trim();
       if (ct === '冷链' || ct === '冷') out.cargoType = '冷链';
@@ -626,6 +631,36 @@ const lightTotalRangeHi = unifiedIsRange && args.volume > 0
     return totalOf(l !== null ? l : (isM3 ? unifiedMaxCalc : (refPerTon !== null ? refPerTon / 3 : null)), args.volume, 'light');
   }))) : null;
 
+// ---- 答案前置（老板 2026-12-13）：用户问什么，先回答什么 ----
+//   --focus unit  → 先给单价（多少钱一吨/一方）
+//   --focus total → 先给总价（一共多少钱）
+//   auto          → 给了货量先给总价，没给货量先给单价
+const hasCargo = args.weight > 0 || args.volume > 0;
+const focus = args.focus === 'auto' ? (hasCargo ? 'total' : 'unit') : args.focus;
+const unitSummaryText = unitPriceText(chunk, prForCalc, refPerTon);
+const unitLine = unitSummaryText ? ('💰 ' + unitSummaryText) : '';
+const totalLines = [];
+if (args.weight > 0 && heavyTotalRange) {
+  const hi = heavyTotalRangeHi;
+  totalLines.push('🧮 按 ' + args.weight + 'kg（' + (args.weight / 1000) + ' 吨）算，本批重货参考总价 '
+    + (hi && hi !== heavyTotalRange ? heavyTotalRange + '~' + hi : heavyTotalRange) + ' 元');
+}
+if (args.volume > 0 && lightTotalRange) {
+  const hi = lightTotalRangeHi;
+  totalLines.push('🧮 按 ' + Number(args.volume).toFixed(3) + 'm³ 算，本批泡货参考总价 '
+    + (hi && hi !== lightTotalRange ? lightTotalRange + '~' + hi : lightTotalRange) + ' 元');
+}
+let leadLines;
+if (focus === 'unit') {
+  leadLines = unitLine ? [unitLine].concat(totalLines) : totalLines;
+} else {
+  leadLines = totalLines.length ? totalLines : (unitLine ? [unitLine] : []);
+}
+for (const l of leadLines) {
+  out.push(l);
+}
+if (leadLines.length) out.push('');
+
 // 货量说明：把用户给的货量原样写清，并给出体积折重（1m³ = 333.33kg）
 const cargoBits = [];
 if (args.weight > 0) cargoBits.push(args.weight + 'kg');
@@ -639,18 +674,6 @@ if (cargoBits.length) {
   if (args.volume > 0) {
     out.push('⚖️ 体积 ' + Number(args.volume).toFixed(3) + ' m³，折重 ' + Number(volumeToWeight(args.volume).toFixed(2)) + ' kg（1 m³ ≈ 333.33 kg）');
   }
-  out.push('');
-}
-if (args.weight > 0 && heavyTotalRange) {
-  const hi = heavyTotalRangeHi;
-  out.push('🧮 按 ' + args.weight + 'kg（' + (args.weight / 1000) + ' 吨）算，本批重货参考总价 '
-    + (hi && hi !== heavyTotalRange ? heavyTotalRange + '~' + hi : heavyTotalRange) + ' 元');
-  out.push('');
-}
-if (args.volume > 0 && lightTotalRange) {
-  const hi = lightTotalRangeHi;
-  out.push('🧮 按 ' + Number(args.volume).toFixed(3) + 'm³ 算，本批泡货参考总价 '
-    + (hi && hi !== lightTotalRange ? lightTotalRange + '~' + hi : lightTotalRange) + ' 元');
   out.push('');
 }
 if (chunkHubs.length && (args.weight > 0 || args.volume > 0)) {

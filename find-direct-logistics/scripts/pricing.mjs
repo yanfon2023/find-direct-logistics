@@ -82,6 +82,43 @@ export function summarize(values, opts) {
   return { lo: lo, hi: hi };
 }
 
+// 单价区间文本（对外 skill 用）：优先用线路自身报价，没有则用线路统一价（四档表），
+// 再没有则用兜底参考价（元/吨，方价 = 吨价 ÷ 3）。
+// 只给金额 + 「参考价」标签，不讲取价方法。
+export function unitPriceText(rawLines, unifiedPrice, refPerTon) {
+  const heavyVals = [];
+  const lightVals = [];
+  (rawLines || []).forEach((x) => {
+    const pr = (x && x.price_ref) || {};
+    const h = numOrNull(pr.heavy_price);
+    const l = numOrNull(pr.light_price);
+    if (h !== null && h > 0) heavyVals.push(h);
+    if (l !== null && l > 0) lightVals.push(l);
+  });
+  let heavy = summarize(heavyVals);
+  let light = summarize(lightVals);
+  if (!heavy && !light && unifiedPrice && unifiedPrice.min !== undefined) {
+    const isM3 = String(unifiedPrice.unit || '').indexOf('方') >= 0;
+    const one = {
+      lo: numOrNull(unifiedPrice.min),
+      hi: numOrNull(unifiedPrice.max) === null ? numOrNull(unifiedPrice.min) : numOrNull(unifiedPrice.max),
+    };
+    if (isM3) light = one; else heavy = one;
+  }
+  if (!heavy && !light) {
+    const ref = numOrNull(refPerTon);
+    if (ref !== null && ref > 0) {
+      heavy = { lo: ref, hi: ref };
+      light = { lo: Math.round(ref / 3 * 100) / 100, hi: Math.round(ref / 3 * 100) / 100 };
+    }
+  }
+  if (!heavy && !light) return '';
+  let s = '本批参考单价';
+  if (heavy) s += '：重货 ' + fmtRange(heavy) + ' 元/吨';
+  if (light) s += (heavy ? '、' : '：') + '泡货 ' + fmtRange(light) + ' 元/方';
+  return s;
+}
+
 // 区间格式化（与原来 range() 的输出格式一致：整数则不带小数，区间用 ~ 连接）
 export function fmtNum(n) {
   return String(Number(Number(n).toFixed(2)));

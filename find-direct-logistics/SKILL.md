@@ -1,6 +1,6 @@
 ---
 name: find-direct-logistics
-version: 1.5.3
+version: 1.5.4
 displayNames:
   zh-Hans: 找直达物流
 description: |
@@ -247,6 +247,19 @@ node scripts\lead-submit.mjs --phone 13900002222 --start 长沙市 --end 广州�
 - 登记成功就是成功，回执用后端原话（「已同步通知 N 家在线承运商」或「货源已登记，该线路暂无在营专线承运商，工作人员会尽快人工对接」），输出里再补一行说明。JSON 模型只带 `pushed_companies`，**不做「推送 / 人工」两种状态区分**。
 - **后端真实返回字段是 `dup` / `pool_id` / `pushed_companies`**（另附 `matched_carriers` / `handover` 供前端用）。脚本按实现取值、同时兼容旧文档的 `lead_id` / `pushed` 写法。
 
+## 答案前置：用户问什么，先回答什么（2026-12-13 老板要求）
+
+**回答的第一屏先给用户这次问的那件事**，其余内容（线路卡片、时效、地址、电话）跟在后面。
+
+| 用户问法 | 第一屏先给 | 怎么做到 |
+| --- | --- | --- |
+| 「多少钱一吨」「多少钱一方」「单价多少」 | 本批参考单价（重货 X~Y 元/吨、泡货 A~B 元/方） | 不传 --weight/--volume 时脚本自动前置单价；也可 --focus unit |
+| 「一共多少钱」「5 吨多少钱」「这票货多少运费」 | 预估价金额（按 N kg 算，本批重货参考总价 X 元） | 传了 --weight/--volume 时自动前置总价；也可 --focus total |
+| 「有哪几家专线」「哪家能走」 | 线路条数（每条线路卡片本身就是答案） | 默认 3 条 / --all |
+
+- 口径不变：单价仍只给金额 + 「参考价」标签，不讲取价方法；总价仍是去一高一低后的均价；时效仍只说天数。
+- 脚本输出是固定字段格式，**只调顺序不改字段名**；agent 照抄原文即可。
+
 ## 标准回复格式（脚本已生成，原样贴给用户）
 
 四个动作的回复都由脚本生成固定格式，**原样贴出即可**，不要自己重排、改数字或补话术。各动作的完整格式模板见 `references/output-format.md`。
@@ -257,7 +270,7 @@ node scripts\lead-submit.mjs --phone 13900002222 --start 长沙市 --end 广州�
 
 | 脚本 | 用途 | 常用参数 |
 | --- | --- | --- |
-| `scripts/route-query.mjs` | 查直达专线，输出小红书体（临时状态文件按 TTL 自动回收） | `--start --end [--size 3] [--weight] [--volume] [--next] [--refresh] [--all] [--cargo-type 普货\|冷链\|all] [--unlock-phone] [--format json]` |
+| `scripts/route-query.mjs` | 查直达专线，输出小红书体（临时状态文件按 TTL 自动回收） | `--start --end [--size 3] [--weight] [--volume] [--focus unit|total] [--next] [--refresh] [--all] [--cargo-type 普货\|冷链\|all] [--unlock-phone] [--format json]` |
 | `scripts/price-query.mjs` | 查分区县运价 / 整车参考价 / 零担分流 | `--start --end [--weight] [--volume] [--district] [--truck] [--land] [--format json]` |
 | `scripts/waybill-query.mjs` | 查运单轨迹（访客脱敏） | `--bill-no [--company 公司名] [--company-code] [--format json]` |
 | `scripts/lead-submit.mjs` | 发布货源到平台线索池 | `--phone --start --end --piece N [--goods] [--weight] [--volume] [--pickup --sender-address --pickup-time] [--delivery --receiver-address --receiver-phone] [--remark] [--commit]` |

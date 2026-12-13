@@ -1,6 +1,6 @@
 {
   "skill_name": "find-direct-logistics",
-  "version": "1.5.3",
+  "version": "1.5.4",
   "update": {
     "manifest_url": "https://www.cha56.cc/logistics/skill/find-direct-logistics/latest.json",
     "mirror_manifest_url": "https://www.chahuoyun.cn/logistics/skill/find-direct-logistics/latest.json",
@@ -13,6 +13,7 @@
       "templates/sample-responses.json"
     ],
     "check_interval_hours": 24,
+    "auto_apply": false,
     "last_checked": "2026-12-11 03:30:52",
     "last_applied": {
       "version": "1.2.5",
@@ -48,7 +49,7 @@
   "price_url": "https://www.cha56.cc/api/logistics/priceQuery",
   "waybill_url": "https://www.cha56.cc/api/logistics/waybill",
   "lead_url": "https://www.cha56.cc/api/logistics/lead",
-  "api_key": "",
+  "api_key": "lq_a588258c9c70fc53ce4897203d02a719eaba40f5",
   "defaults": {
     "start_city": "长沙",
     "key_mode": "route_and_contact"
